@@ -253,13 +253,17 @@ fn run_wrapper_passthrough_cleanup_and_descendants() {
     assert!(run_dirs[0].join("baseline.json").exists());
     assert!(run_dirs[0].join("after.json").exists());
 
-    // The background descendant was killed during apply.
+    // The background descendant process tree was killed during apply. The cmd.exe shim and its
+    // ping child are both descendants; whether the poller observed one or both depends on timing.
     let manifest: serde_json::Value = {
         let path = env.home.join("data/journal").join(format!("{txn_id}.json"));
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     };
-    assert_eq!(manifest["stats"]["processes_killed"], 1);
-    assert_eq!(manifest["processes"][0]["killed"], true);
+    let killed = manifest["stats"]["processes_killed"].as_u64().unwrap_or(0);
+    assert!(killed >= 1, "expected at least one background descendant killed: {manifest}");
+    let procs = manifest["processes"].as_array().expect("processes array in journal");
+    assert!(!procs.is_empty());
+    assert!(procs.iter().any(|p| p["killed"] == true), "at least one descendant must be killed: {manifest}");
 }
 
 #[cfg(windows)]
