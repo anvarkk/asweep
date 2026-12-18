@@ -12,12 +12,17 @@ use crate::model::{Candidate, Category, Confidence, SessionSummary, SessionTrace
 
 use super::{ok_envelope, print_json, Context};
 
+/// One resolved session with its best-effort trace and explicit `--cwd` override.
+struct PreparedSession {
+    session: SessionSummary,
+    trace: Option<SessionTrace>,
+    workspace_override: Option<PathBuf>,
+}
+
 /// Resolved inputs shared by `scan` and `clean`.
 struct Prepared {
     adapter_id: String,
-    session: SessionSummary,
-    trace: Option<SessionTrace>,
-    workspace_root: Option<PathBuf>,
+    sessions: Vec<PreparedSession>,
     warnings: Vec<String>,
 }
 
@@ -39,8 +44,57 @@ pub(super) fn default_categories(ctx: &Context) -> Vec<Category> {
     out
 }
 
-/// Resolve `--harness` + `--session`/`last` (+ optional `--cwd`) into a concrete session (§5.2/§5.3).
-fn prepare(ctx: &Context, harness: Option<&str>, session_sel: Option<&str>, cwd: Option<&Path>) -> Result<Prepared> {
+fn latest_session<'a>(sessions: impl Iterator<Item = &'a SessionSummary>) -> Option<&'a SessionSummary> {
+    sessions.max_by_key(|s| (s.updated_at_ms, s.session_id.clone()))
+}
+
+fn push_warning(warnings: &mut Vec<String>, warning: String) {
+    if !warnings.iter().any(|w| w == &warning) {
+        warnings.push(warning);
+    }
+}
+
+/// Resolve one `--session` selector: exact id, unique prefix, or `last` (§5.2).
+fn resolve_selector(
+    sessions: &[SessionSummary],
+    selector: &str,
+    cwd: Option<&Path>,
+    harness_id: &str,
+    warnings: &mut Vec<String>,
+) -> Result<SessionSummary> {
+    if selector == "last" || selector.is_empty() {
+        if let Some(root) = cwd {
+            let in_dir: Vec<&SessionSummary> = sessions
+                .iter()
+                .filter(|s| s.cwd.as_ref().map(|c| crate::core::fsx::paths_equal(c, root)).unwrap_or(false))
+                .collect();
+            if let Some(s) = latest_session(in_dir.into_iter()) {
+                return Ok(s.clone());
+            }
+            push_warning(
+                warnings,
+                format!("нет сессий харнесса для каталога {} — беру последнюю вообще", root.display()),
+            );
+        }
+        return Ok(latest_session(sessions.iter()).expect("sessions non-empty").clone());
+    }
+    if let Some(s) = sessions.iter().find(|s| s.session_id == selector) {
+        return Ok(s.clone());
+    }
+    let matches: Vec<&SessionSummary> = sessions.iter().filter(|s| s.matches_prefix(selector)).collect();
+    match matches.len() {
+        0 => Err(AsweepError::SessionNotFound(format!("{selector} (харнесс {harness_id})"))),
+        1 => Ok(matches[0].clone()),
+        n => {
+            let ids: Vec<&str> = matches.iter().map(|s| s.session_id.as_str()).collect();
+            Err(AsweepError::other(format!("префикс сессии `{selector}` неоднозначен ({n}): {}", ids.join(", "))))
+        }
+    }
+}
+
+/// Resolve `--harness` + one or more `--session` selectors (+ optional `--cwd`) into concrete
+/// sessions (§5.2/§5.3). Selectors are comma-separated or repeated; duplicates are collapsed.
+fn prepare(ctx: &Context, harness: Option<&str>, session_sel: &[String], cwd: Option<&Path>) -> Result<Prepared> {
     let harness_id = match harness {
         Some(id) => id.to_string(),
         None => {
@@ -57,60 +111,39 @@ fn prepare(ctx: &Context, harness: Option<&str>, session_sel: Option<&str>, cwd:
         return Err(AsweepError::NoSessions(harness_id));
     }
 
-    let workspace_root = cwd.map(PathBuf::from);
-    let mut warnings: Vec<String> = Vec::new();
-    let session = match session_sel {
-        None | Some("last") => {
-            // With --cwd prefer the freshest session of that directory (§5.2).
-            if let Some(root) = &workspace_root {
-                let in_dir: Vec<&SessionSummary> = sessions
-                    .iter()
-                    .filter(|s| s.cwd.as_ref().map(|c| crate::core::fsx::paths_equal(c, root)).unwrap_or(false))
-                    .collect();
-                match in_dir.len() {
-                    0 => {
-                        warnings.push(format!(
-                            "нет сессий харнесса для каталога {} — беру последнюю вообще",
-                            root.display()
-                        ));
-                        sessions.iter().max_by_key(|s| (s.updated_at_ms, s.session_id.clone())).unwrap().clone()
-                    }
-                    _ => in_dir.into_iter().max_by_key(|s| (s.updated_at_ms, s.session_id.clone())).unwrap().clone(),
-                }
-            } else {
-                sessions.iter().max_by_key(|s| (s.updated_at_ms, s.session_id.clone())).unwrap().clone()
-            }
-        }
-        Some(id) => {
-            if let Some(s) = sessions.iter().find(|s| s.session_id == id) {
-                s.clone()
-            } else {
-                let matches: Vec<&SessionSummary> = sessions.iter().filter(|s| s.matches_prefix(id)).collect();
-                match matches.len() {
-                    0 => return Err(AsweepError::SessionNotFound(format!("{id} (харнесс {})", adapter.id()))),
-                    1 => matches[0].clone(),
-                    n => {
-                        let ids: Vec<&str> = matches.iter().map(|s| s.session_id.as_str()).collect();
-                        return Err(AsweepError::other(format!(
-                            "префикс сессии `{id}` неоднозначен ({n}): {}",
-                            ids.join(", ")
-                        )));
-                    }
-                }
-            }
-        }
+    let selectors: Vec<String> = if session_sel.is_empty() {
+        vec!["last".to_string()]
+    } else {
+        session_sel.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
     };
+    if selectors.is_empty() {
+        return Err(AsweepError::other("пустой селектор --session"));
+    }
+
+    let mut warnings: Vec<String> = Vec::new();
+    let mut chosen: Vec<SessionSummary> = Vec::new();
+    for selector in &selectors {
+        let session = resolve_selector(&sessions, selector, cwd, &harness_id, &mut warnings)?;
+        if !chosen.iter().any(|s| s.session_id == session.session_id) {
+            chosen.push(session);
+        }
+    }
 
     // Trace is best-effort: a broken session store must not block the scan (§9.3).
-    let trace = match adapter.read_session(&ctx.adapter_ctx, &session) {
-        Ok(t) => Some(t),
-        Err(e) => {
-            warnings.push(format!("сессия {} прочитана не полностью: {}", session.session_id, e));
-            None
-        }
-    };
+    let workspace_override = cwd.map(PathBuf::from);
+    let mut entries = Vec::with_capacity(chosen.len());
+    for session in chosen {
+        let trace = match adapter.read_session(&ctx.adapter_ctx, &session) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                warnings.push(format!("сессия {} прочитана не полностью: {}", session.session_id, e));
+                None
+            }
+        };
+        entries.push(PreparedSession { session, trace, workspace_override: workspace_override.clone() });
+    }
 
-    Ok(Prepared { adapter_id: harness_id, session, trace, workspace_root, warnings })
+    Ok(Prepared { adapter_id: harness_id, sessions: entries, warnings })
 }
 
 /// Categories for a scan: explicit `--categories` wins, else config defaults (§10).
@@ -121,22 +154,31 @@ fn selected_categories(ctx: &Context, categories: Option<&[String]>) -> Result<V
     }
 }
 
-/// Run a post-hoc scan and persist the report (§7.2).
+/// Run post-hoc scans for the prepared session(s) and persist the (merged) report (§7.2).
 fn run_posthoc_scan(ctx: &Context, prepared: &Prepared, categories: Vec<Category>) -> Result<crate::model::ScanReport> {
     let scan_id = ids::new_scan_id();
-    let req = ScanRequest {
-        harness_id: prepared.adapter_id.clone(),
-        session_id: Some(prepared.session.session_id.clone()),
-        trace: prepared.trace.as_ref(),
-        workspace_root: prepared.workspace_root.clone().or_else(|| prepared.session.cwd.clone()),
-        categories,
-        mode: crate::model::ScanMode::PostHoc,
-        baseline_before: None,
-        baseline_after: None,
-        descendants: Vec::new(),
-        scan_id,
+    let mut reports = Vec::with_capacity(prepared.sessions.len());
+    for ps in &prepared.sessions {
+        let req = ScanRequest {
+            harness_id: prepared.adapter_id.clone(),
+            session_id: Some(ps.session.session_id.clone()),
+            trace: ps.trace.as_ref(),
+            workspace_root: ps.workspace_override.clone().or_else(|| ps.session.cwd.clone()),
+            categories: categories.clone(),
+            mode: crate::model::ScanMode::PostHoc,
+            baseline_before: None,
+            baseline_after: None,
+            descendants: Vec::new(),
+            scan_id: scan_id.clone(),
+        };
+        reports.push(engine::run_scan(&ctx.engine_ctx, &req, &ctx.config)?);
+    }
+    let session_ids: Vec<String> = prepared.sessions.iter().map(|s| s.session.session_id.clone()).collect();
+    let report = if reports.len() == 1 {
+        reports.pop().expect("one report")
+    } else {
+        engine::merge_reports(&prepared.adapter_id, &scan_id, session_ids, categories, reports)
     };
-    let report = engine::run_scan(&ctx.engine_ctx, &req, &ctx.config)?;
     engine::persist_scan(&ctx.paths.data_dir, &report)?;
     Ok(report)
 }
@@ -167,7 +209,7 @@ fn human_bytes(bytes: u64) -> String {
 pub fn scan(
     ctx: &Context,
     harness: Option<&str>,
-    session_sel: Option<&str>,
+    session_sel: &[String],
     cwd: Option<&Path>,
     categories: Option<&[String]>,
     include_review: bool,
@@ -189,10 +231,21 @@ pub fn scan(
     for w in &prepared.warnings {
         eprintln!("warning: {w}");
     }
-    println!(
-        "Скан {}: харнесс {}, сессия {}, режим post-hoc.",
-        report.scan_id, prepared.adapter_id, prepared.session.session_id
-    );
+    let session_ids: Vec<&str> = prepared.sessions.iter().map(|s| s.session.session_id.as_str()).collect();
+    if session_ids.len() == 1 {
+        println!(
+            "Скан {}: харнесс {}, сессия {}, режим post-hoc.",
+            report.scan_id, prepared.adapter_id, session_ids[0]
+        );
+    } else {
+        println!(
+            "Скан {}: харнесс {}, сессии {} ({}), режим post-hoc.",
+            report.scan_id,
+            prepared.adapter_id,
+            session_ids.join(", "),
+            session_ids.len()
+        );
+    }
     if let Some(root) = &report.workspace_root {
         println!("Рабочая область: {}", root.display());
     }
@@ -226,7 +279,7 @@ pub fn scan(
 pub fn clean(
     ctx: &Context,
     harness: Option<&str>,
-    session_sel: Option<&str>,
+    session_sel: &[String],
     cwd: Option<&Path>,
     categories: Option<&[String]>,
     include_review: bool,
@@ -318,7 +371,7 @@ pub fn clean(
 
     let plan = quarantine::ApplyPlan {
         harness_id: prepared.adapter_id.clone(),
-        session_ids: vec![prepared.session.session_id.clone()],
+        session_ids: prepared.sessions.iter().map(|s| s.session.session_id.clone()).collect(),
         categories: cats.iter().map(|c| c.as_str().to_string()).collect(),
         scan_id: report.scan_id.clone(),
         selected,

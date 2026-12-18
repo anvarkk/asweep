@@ -65,6 +65,7 @@ asweep doctor                              # check environment: folders, permiss
 asweep                                     # interactive TUI: harness → session → categories → scan
 asweep list --harness opencode             # list OpenCode sessions (read-only)
 asweep scan --harness opencode --session last          # post-hoc scan of the last session
+asweep scan --harness opencode --session ses_a,ses_b   # scan several sessions as one report
 asweep clean --harness opencode --session last         # dry-run: what would be moved
 asweep clean --harness opencode --session last --yes   # apply obvious candidates
 asweep run -- opencode                     # wrapper: baseline → run agent → scan → clean
@@ -83,7 +84,7 @@ asweep **never writes** to real harness storage: SQLite is opened with
 | `asweep` / `asweep tui [--ascii]` | Interactive TUI |
 | `list [--harness h] [--all] [--json]` | Harness sessions (`--all` includes subagents/archived) |
 | `adapters list [--json]` | Built-in and external (sidecar) adapter status |
-| `scan [--harness h] [--session id\|last] [--cwd dir] [--categories a,b] [--include-review] [--json]` | Scan only, changes nothing |
+| `scan [--harness h] [--session id[,id...]\|last] [--cwd dir] [--categories a,b] [--include-review] [--json]` | Scan only, changes nothing (multiple sessions: comma-separated or repeated `--session`) |
 | `clean ... [--yes] [--include-review]` | Scan + apply; dry-run without `--yes` |
 | `run [--auto] [--review] [--no-clean] [--harness auto\|none\|id] [--json] -- <cmd...>` | Agent wrapper |
 | `restore <txnId> [--only path] [--json]` | Restore from quarantine |
@@ -98,14 +99,17 @@ Common flags: `--json` (single envelope `{ok, command, version, data, warnings}`
 3 — partial success (some candidates skipped); `run` returns the agent's exit code
 (signal → `128+n`).
 
-**Categories:** `project` (default on), `temp` (on), `home` (off), `processes` (on). A session
-without `cwd` cannot scan `project` unless `--cwd` is given.
+**Categories:** `project` (default on), `temp` (on), `home` (off), `processes` (on). If none of
+the selected sessions has a `cwd`, `project` cannot be scanned unless `--cwd` is given.
 
 ## TUI keys
 
 - **Harness:** `↑/↓` or `j/k`, `Enter` — select, `h` — history, `q`/`Esc` — quit.
-- **Sessions:** `Enter` — select; `/` — search title/path (confirm with `Enter`); `s` — toggle
-  subagents; `o` — change workspace; `r` — refresh; `Esc` — back.
+- **Sessions:** `Space` — mark/unmark several sessions, `a` — mark all visible (again to
+  unmark); `Enter` — scan the marked sessions (or the cursor row when nothing is marked);
+  `/` — search title/path (confirm with `Enter`); `s` — toggle subagents; `o` — change
+  workspace; `r` — refresh; `Esc` — back. Multiple sessions are scanned together and applied
+  in one transaction.
 - **Categories:** `Space` — toggle, `Enter` — scan, `Esc` — back.
 - **Scan:** progress; `Esc` — cancel (nothing is applied).
 - **Preview:** `Space` — toggle candidate; `a` — whole section; `d` — details (path/size/
@@ -187,23 +191,25 @@ Notes:
 
 ## Tests
 
-`cargo test` (126 tests: 108 unit, 10 CLI, 8 integration) covers: classification
+`cargo test` (131 tests: 112 unit, 11 CLI, 8 integration) covers: classification
 (evidence→confidence table), path canonicalization and the deny list, tolerant JSONL/zstd
 (single- and multi-frame), the apply_patch parser, mentions in the final answer, command
 matching, `--older-than`, built-in adapters on synthetic fixtures (the OpenCode SQLite DB is
 built via rusqlite), the sidecar contract (broken/duplicate ids, errors and timeouts), the temp
 scan (nested roots, workspace inside temp, own data), baseline/diff/git, quarantine
 apply→restore→purge, changed-since-scan, locked files, restore conflicts, reconcile after a
-crash, the TUI state reducer, the full CLI loop on the built binary (exit codes 0/1/2/3, JSON
-without ANSI), and `run` with a fake agent (exit-code passthrough, obvious cleanup, background
-descendant). All tests run in temp directories and never touch real storage.
+crash, the TUI state reducer (including multi-session selection), merging reports from several
+sessions, the full CLI loop on the built binary (exit codes 0/1/2/3, JSON without ANSI,
+`--session a,b` for `scan`/`clean`), and `run` with a fake agent (exit-code passthrough,
+obvious cleanup, background descendant). All tests run in temp directories and never touch real storage.
 
 Not yet automated: TUI rendering via `TestBackend` and an interactive TUI smoke run;
 plain `cargo test` does not build the adapter example unless `--all-targets` is passed.
 
 ## MVP limitations
 
-- One session per TUI run; multi-select is out of scope.
+- Multi-select (TUI and `--session a,b`) works within one harness; sessions from different
+  harnesses are scanned separately.
 - Post-hoc process matches are always `review`; only wrapper descendants are killed automatically.
 - In a git repository, the post-hoc scan only sees untracked files and trace paths (gitignored
   files only via the trace).

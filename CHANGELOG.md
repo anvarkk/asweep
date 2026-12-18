@@ -7,7 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Multi-session selection: in the TUI session screen `Space` marks several sessions, `a`
+  toggles all visible ones, and `Enter` scans the marked set; `scan`/`clean` accept several
+  `--session` selectors (comma-separated or repeated flag). Reports from all selected sessions
+  of a harness are merged into one `ScanReport` (`session_ids`) and `clean --yes` / the TUI
+  preview applies them in a single quarantine transaction.
 
 ## [0.2.0] - 2026-12-18
 

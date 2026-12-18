@@ -416,6 +416,7 @@ pub fn run_scan(ctx: &EngineContext, req: &ScanRequest, config: &Config) -> crat
         scan_id: req.scan_id.clone(),
         harness_id: req.harness_id.clone(),
         session_id: req.session_id.clone(),
+        session_ids: req.session_id.iter().cloned().collect(),
         workspace_root: workspace_root.clone(),
         categories: req.categories.clone(),
         mode: match req.mode {
@@ -433,6 +434,119 @@ pub fn run_scan(ctx: &EngineContext, req: &ScanRequest, config: &Config) -> crat
     };
     report.compute_stats();
     Ok(report)
+}
+
+/// Merge reports from several post-hoc sessions of one harness into a single report for
+/// preview/apply (multi-session TUI selection and `--session a,b`). Candidates are deduped by
+/// id (obvious wins over review, reasons/sources are unioned), protected work is deduped, and
+/// the nesting rule is re-applied across sessions.
+pub fn merge_reports(
+    harness_id: &str,
+    scan_id: &str,
+    session_ids: Vec<String>,
+    categories: Vec<Category>,
+    reports: Vec<ScanReport>,
+) -> ScanReport {
+    let mut candidates: Vec<Candidate> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    let mut protected_work: Vec<ProtectedWorkItem> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+
+    for report in &reports {
+        for c in &report.candidates {
+            if let Some(&i) = index.get(c.id()) {
+                merge_candidate(&mut candidates[i], c.clone());
+            } else {
+                index.insert(c.id().to_string(), candidates.len());
+                candidates.push(c.clone());
+            }
+        }
+        for w in &report.protected_work {
+            if !protected_work.iter().any(|p| p.kind == w.kind && p.path == w.path) {
+                protected_work.push(w.clone());
+            }
+        }
+        for n in &report.notes {
+            if !notes.iter().any(|x| x == n) {
+                notes.push(n.clone());
+            }
+        }
+        for w in &report.warnings {
+            if !warnings.iter().any(|x| x == w) {
+                warnings.push(w.clone());
+            }
+        }
+    }
+    apply_nesting_rule(&mut candidates);
+
+    let first_root = reports.first().and_then(|r| r.workspace_root.clone());
+    let workspace_root = if reports.iter().all(|r| r.workspace_root == first_root) { first_root } else { None };
+    let window = if reports.len() == 1 { reports[0].window } else { None };
+    let mode = if reports.len() == 1 { reports[0].mode } else { ScanMode::PostHoc };
+    let session_id = if session_ids.len() == 1 { Some(session_ids[0].clone()) } else { None };
+
+    let mut merged = ScanReport {
+        version: 1,
+        scan_id: scan_id.to_string(),
+        harness_id: harness_id.to_string(),
+        session_id,
+        session_ids,
+        workspace_root,
+        categories,
+        mode,
+        window,
+        candidates,
+        protected_work,
+        notes,
+        warnings,
+        stats: ScanStats { obvious: 0, review: 0, processes: 0, bytes: 0 },
+        created_at: rfc3339_utc(now_ms()),
+    };
+    merged.compute_stats();
+    merged
+}
+
+/// Fold a duplicate candidate from another session into the existing one.
+fn merge_candidate(existing: &mut Candidate, new: Candidate) {
+    let new_obvious = new.confidence() == Confidence::Obvious;
+    let old_obvious = existing.confidence() == Confidence::Obvious;
+    if new_obvious && !old_obvious {
+        let old = existing.clone();
+        *existing = new;
+        merge_candidate(existing, old);
+        return;
+    }
+    match (existing, new) {
+        (Candidate::File(a), Candidate::File(b)) => {
+            for r in b.reasons {
+                if !a.reasons.contains(&r) {
+                    a.reasons.push(r);
+                }
+            }
+            a.reasons.sort();
+            a.reasons.dedup();
+            for s in b.evidence.sources {
+                if !a.evidence.sources.contains(&s) {
+                    a.evidence.sources.push(s);
+                }
+            }
+            a.evidence.trace_referenced |= b.evidence.trace_referenced;
+            a.evidence.mentioned_in_final |= b.evidence.mentioned_in_final;
+            a.evidence.in_window |= b.evidence.in_window;
+            a.evidence.baseline_created |= b.evidence.baseline_created;
+        }
+        (Candidate::Process(a), Candidate::Process(b)) => {
+            for r in b.reasons {
+                if !a.reasons.contains(&r) {
+                    a.reasons.push(r);
+                }
+            }
+            a.reasons.sort();
+            a.reasons.dedup();
+        }
+        _ => {}
+    }
 }
 
 /// Persist the scan report to `<dataDir>/scans/<scanId>.json` (§7.9).
@@ -1213,6 +1327,85 @@ mod tests {
         let mut expected = vec![temp_root.join("outer.tmp"), nested.join("inner.tmp")];
         expected.sort();
         assert_eq!(files, expected);
+    }
+
+    #[test]
+    fn merge_reports_dedups_candidates_and_reapplies_nesting() {
+        fn file(id: &str, path: &str, kind: CandidateKind, conf: Confidence, reasons: &[&str]) -> Candidate {
+            Candidate::File(FileCandidate {
+                id: id.into(),
+                kind,
+                category: Scope::Project,
+                confidence: conf,
+                selected_by_default: conf == Confidence::Obvious,
+                path: PathBuf::from(path),
+                display_path: path.into(),
+                size_bytes: 5,
+                mtime_ms: 0,
+                evidence: dummy_ev(),
+                reasons: reasons.iter().map(|s| s.to_string()).collect(),
+                dir_snapshot: None,
+            })
+        }
+        fn report(session: &str, candidates: Vec<Candidate>, protected: Vec<ProtectedWorkItem>) -> ScanReport {
+            ScanReport {
+                version: 1,
+                scan_id: "shadowed".into(),
+                harness_id: "h".into(),
+                session_id: Some(session.into()),
+                session_ids: vec![session.into()],
+                workspace_root: Some(PathBuf::from("/p")),
+                categories: vec![Category::Project],
+                mode: ScanMode::PostHoc,
+                window: None,
+                candidates,
+                protected_work: protected,
+                notes: vec![],
+                warnings: vec![],
+                stats: ScanStats { obvious: 0, review: 0, processes: 0, bytes: 0 },
+                created_at: String::new(),
+            }
+        }
+        let prot = |path: &str| ProtectedWorkItem {
+            kind: ProtectedKind::TrackedModified,
+            path: PathBuf::from(path),
+            note: None,
+        };
+        let r1 = report(
+            "s1",
+            vec![
+                file("dir", "/p/scratch", CandidateKind::Dir, Confidence::Obvious, &[]),
+                file("debug", "/p/debug.log", CandidateKind::File, Confidence::Review, &["r1"]),
+            ],
+            vec![prot("/p/keep.txt")],
+        );
+        let r2 = report(
+            "s2",
+            vec![
+                file("inside", "/p/scratch/a.txt", CandidateKind::File, Confidence::Review, &[]),
+                file("debug", "/p/debug.log", CandidateKind::File, Confidence::Obvious, &["r2"]),
+            ],
+            vec![prot("/p/keep.txt")],
+        );
+        let merged =
+            merge_reports("h", "scan_merge", vec!["s1".into(), "s2".into()], vec![Category::Project], vec![r1, r2]);
+        assert_eq!(merged.scan_id, "scan_merge");
+        assert_eq!(merged.session_id, None);
+        assert_eq!(merged.session_ids, vec!["s1".to_string(), "s2".to_string()]);
+        assert_eq!(merged.protected_work.len(), 1);
+        assert_eq!(merged.candidates.len(), 2, "nested file must be dropped: {:?}", merged.candidates);
+        let debug = merged
+            .candidates
+            .iter()
+            .find_map(|c| match c {
+                Candidate::File(f) if f.id == "debug" => Some(f),
+                _ => None,
+            })
+            .expect("debug candidate");
+        assert_eq!(debug.confidence, Confidence::Obvious);
+        assert!(debug.reasons.contains(&"r1".to_string()) && debug.reasons.contains(&"r2".to_string()));
+        assert_eq!(merged.stats.obvious, 2);
+        assert_eq!(merged.stats.review, 0);
     }
 
     #[test]

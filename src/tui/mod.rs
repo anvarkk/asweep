@@ -68,7 +68,7 @@ impl Ui {
 /// In-flight scan worker (§6.1 screen 4). Cancellation is cooperative (DECISIONS): the engine
 /// walk is bounded by `scan.max_walk_ms`, and a cancelled result is simply discarded.
 struct ScanJob {
-    rx: Receiver<crate::model::ScanReport>,
+    rx: Receiver<std::result::Result<crate::model::ScanReport, String>>,
     cancel: Arc<AtomicBool>,
 }
 
@@ -168,7 +168,7 @@ fn event_loop(
         // Poll the scan worker (§6.1 screen 4 → preview or error).
         if let JobState::Running(ref j) = job {
             match j.rx.try_recv() {
-                Ok(report) => {
+                Ok(Ok(report)) => {
                     job = JobState::Idle;
                     if let Err(e) = engine::persist_scan(&ctx.paths.data_dir, &report) {
                         eprintln!("warning: скан не сохранён: {e}");
@@ -176,9 +176,13 @@ fn event_loop(
                     let rows = state::build_preview_rows(&report);
                     app.screen = Screen::Preview(PreviewScreen { rows, cursor: 0, confirming: false });
                 }
+                Ok(Err(message)) => {
+                    job = JobState::Idle;
+                    scan_error_detail(app, message);
+                }
                 Err(TryRecvError::Disconnected) => {
                     job = JobState::Idle;
-                    push_detail(app, "Скан", vec!["поток скана завершился без результата".into()], "Esc — назад");
+                    scan_error_detail(app, "поток скана завершился без результата".into());
                 }
                 Err(TryRecvError::Empty) => {}
             }
@@ -208,6 +212,7 @@ fn event_loop(
                             typing: None,
                             input_buf: String::new(),
                             cursor: 0,
+                            selected: Default::default(),
                         });
                         loaded = Some(SessionLoad { harness_id, sessions });
                     }
@@ -220,6 +225,9 @@ fn event_loop(
                         Ok(sessions) => {
                             if let Screen::Session(s) = &mut app.screen {
                                 s.sessions.clone_from(&sessions);
+                                let keep: std::collections::HashSet<String> =
+                                    s.sessions.iter().map(|x| x.session_id.clone()).collect();
+                                s.selected.retain(|id| keep.contains(id));
                                 let vis = state::visible_sessions(s).len();
                                 s.cursor = s.cursor.min(vis.saturating_sub(1));
                             }
@@ -333,6 +341,12 @@ fn status_word(s: &crate::model::transaction::ItemStatus) -> &'static str {
     }
 }
 
+fn scan_error_detail(app: &mut App, message: String) {
+    // Drop the transient Scanning screen and let the detail screen sit on top of Categories.
+    app.screen = app.nav_stack.pop().unwrap_or_else(|| Screen::Categories(CategoriesScreen::default()));
+    push_detail(app, "Скан", vec![message], "Esc — назад");
+}
+
 fn push_detail(app: &mut App, title: &str, lines: Vec<String>, back_hint: &str) {
     let prev = std::mem::replace(
         &mut app.screen,
@@ -354,7 +368,7 @@ enum BeginResult {
     NotStarted,
 }
 
-/// Spawn the scan worker for the selected session + categories (§6.1 screens 3→4).
+/// Spawn the scan worker for the chosen session(s) + categories (§6.1 screens 3→4).
 fn begin_scan(
     ctx: &Context,
     app: &mut App,
@@ -365,11 +379,10 @@ fn begin_scan(
         Some(l) => (l.harness_id.clone(), l.sessions.clone()),
         None => return BeginResult::NotStarted,
     };
-    let session_idx = match app.selected_session {
-        Some(i) if i < sessions.len() => i,
-        _ => return BeginResult::NotStarted,
-    };
-    let session = &sessions[session_idx];
+    let chosen: Vec<SessionSummary> = app.selected_sessions.iter().filter_map(|&i| sessions.get(i).cloned()).collect();
+    if chosen.is_empty() {
+        return BeginResult::NotStarted;
+    }
 
     // Categories from the current screen (§6.1 screen 3).
     let mut categories: Vec<Category> = Vec::new();
@@ -388,23 +401,37 @@ fn begin_scan(
         }
     }
 
-    // Read the trace on this thread (bounded by the adapter timeout), then move owned data in.
-    let mut _warnings: Vec<String> = Vec::new();
-    let trace = registry::resolve(&ctx.adapter_ctx, &harness_id, ctx.config.adapters.timeout_ms).and_then(|adapter| {
-        match adapter.read_session(&ctx.adapter_ctx, session) {
-            Ok(t) => Some(t),
-            Err(e) => {
-                _warnings.push(format!("сессия прочитана не полностью: {e}"));
+    // Read traces on this thread (bounded by the adapter timeout), then move owned data in.
+    let adapter = registry::resolve(&ctx.adapter_ctx, &harness_id, ctx.config.adapters.timeout_ms);
+    let mut warnings: Vec<String> = Vec::new();
+    let scan_id = ids::new_scan_id();
+    let session_ids: Vec<String> = chosen.iter().map(|s| s.session_id.clone()).collect();
+    let mut jobs: Vec<ScanData> = Vec::with_capacity(chosen.len());
+    for session in &chosen {
+        let trace = match adapter.as_ref().map(|a| a.read_session(&ctx.adapter_ctx, session)) {
+            Some(Ok(t)) => Some(t),
+            Some(Err(e)) => {
+                warnings.push(format!("сессия {} прочитана не полностью: {e}", session.session_id));
                 None
             }
-        }
-    });
-
-    let workspace_root = app.workspace_override.clone().or_else(|| session.cwd.clone());
-    let scan_id = ids::new_scan_id();
+            None => {
+                warnings.push(format!("адаптер {harness_id} недоступен"));
+                None
+            }
+        };
+        let workspace_root = app.workspace_override.clone().or_else(|| session.cwd.clone());
+        jobs.push(ScanData {
+            harness_id: harness_id.clone(),
+            session_id: session.session_id.clone(),
+            trace,
+            workspace_root,
+            categories: categories.clone(),
+            scan_id: scan_id.clone(),
+        });
+    }
     *pending = Some(PendingApply {
         harness_id: harness_id.clone(),
-        session_ids: vec![session.session_id.clone()],
+        session_ids: session_ids.clone(),
         categories: categories.iter().map(|c| c.as_str().to_string()).collect(),
         scan_id: scan_id.clone(),
     });
@@ -414,36 +441,50 @@ fn begin_scan(
     let cancel = Arc::new(AtomicBool::new(false));
     let cancel2 = Arc::clone(&cancel);
     let (tx, rx) = mpsc::channel();
-    let req_data = ScanData {
-        harness_id: harness_id.clone(),
-        session_id: Some(session.session_id.clone()),
-        trace,
-        workspace_root,
-        categories: categories.clone(),
-        descendants: Vec::new(),
-        scan_id,
-    };
     let spawned = std::thread::Builder::new()
         .name("asweep-scan".into())
         .spawn(move || {
-            // The result is only delivered when the scan was not cancelled (§6.1 screen 4).
-            let req = ScanRequest {
-                harness_id: req_data.harness_id.clone(),
-                session_id: req_data.session_id.clone(),
-                trace: req_data.trace.as_ref(),
-                workspace_root: req_data.workspace_root.clone(),
-                categories: req_data.categories.clone(),
-                mode: crate::model::ScanMode::PostHoc,
-                baseline_before: None,
-                baseline_after: None,
-                descendants: req_data.descendants.clone(),
-                scan_id: req_data.scan_id.clone(),
-            };
-            if let Ok(report) = engine::run_scan(&engine_ctx, &req, &config) {
-                if !cancel2.load(Ordering::Relaxed) {
-                    let _ = tx.send(report);
+            let mut reports = Vec::new();
+            let mut errors = warnings;
+            for data in jobs {
+                if cancel2.load(Ordering::Relaxed) {
+                    return;
+                }
+                let ScanData { harness_id, session_id, trace, workspace_root, categories, scan_id } = data;
+                let req = ScanRequest {
+                    harness_id,
+                    session_id: Some(session_id),
+                    trace: trace.as_ref(),
+                    workspace_root,
+                    categories,
+                    mode: crate::model::ScanMode::PostHoc,
+                    baseline_before: None,
+                    baseline_after: None,
+                    descendants: Vec::new(),
+                    scan_id,
+                };
+                match engine::run_scan(&engine_ctx, &req, &config) {
+                    Ok(r) => reports.push(r),
+                    Err(e) => errors.push(format!("скан сессии не выполнен: {e}")),
                 }
             }
+            // The result is only delivered when the scan was not cancelled (§6.1 screen 4).
+            if cancel2.load(Ordering::Relaxed) {
+                return;
+            }
+            if reports.is_empty() {
+                let msg = errors.pop().unwrap_or_else(|| "поток скана завершился без результата".into());
+                let _ = tx.send(Err(msg));
+                return;
+            }
+            let mut report = if reports.len() == 1 {
+                reports.pop().expect("one report")
+            } else {
+                engine::merge_reports(&harness_id, &scan_id, session_ids, categories, reports)
+            };
+            report.warnings.extend(errors);
+            report.compute_stats();
+            let _ = tx.send(Ok(report));
         })
         .is_ok();
     if !spawned {
@@ -459,11 +500,10 @@ fn begin_scan(
 /// Owned scan request data moved into the worker thread (§12: no borrows across threads).
 struct ScanData {
     harness_id: String,
-    session_id: Option<String>,
+    session_id: String,
     trace: Option<crate::model::SessionTrace>,
     workspace_root: Option<std::path::PathBuf>,
     categories: Vec<Category>,
-    descendants: Vec<(u32, i64)>,
     scan_id: String,
 }
 
@@ -627,10 +667,15 @@ fn render(f: &mut ratatui::Frame<'_>, app: &App, ui: &Ui) {
                 .iter()
                 .map(|&i| {
                     let sess = &s.sessions[i];
+                    let marked = s.selected.contains(&sess.session_id);
                     let title = sess.title.as_deref().unwrap_or("(без заголовка)");
                     let cwd = sess.cwd.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| "—".into());
                     let msgs = sess.message_count.map(|m| m.to_string()).unwrap_or_else(|| "?".into());
                     ListItem::new(Line::from(vec![
+                        Span::styled(
+                            format!("{} ", ui.marker(marked)),
+                            if marked { ui.style(Color::Green) } else { ui.style(Color::DarkGray) },
+                        ),
                         Span::raw(format!("{}  ", crate::core::time::rfc3339_utc(sess.updated_at_ms))),
                         Span::raw(format!("{:<28}", truncate(title, 28))),
                         Span::styled(truncate(&cwd, 40), ui.style(Color::DarkGray)),
@@ -638,10 +683,13 @@ fn render(f: &mut ratatui::Frame<'_>, app: &App, ui: &Ui) {
                     ]))
                 })
                 .collect();
+            let marked = s.selected.len();
             let title = if s.query.is_empty() {
-                "сессии (Enter — выбрать, / — поиск, s — сабсессии, o — рабочая область, r — обновить)".to_string()
+                format!(
+                    "сессии — выбрано {marked} (Space — отметить, a — все, Enter — скан, / — поиск, s — сабсессии, o — рабочая область, r — обновить)"
+                )
             } else {
-                format!("сессии — поиск «{}»", s.query)
+                format!("сессии — поиск «{}», выбрано {marked} (Space — отметить, a — все, Enter — скан)", s.query)
             };
             let chunks = Layout::default()
                 .direction(Direction::Vertical)
@@ -669,7 +717,7 @@ fn render(f: &mut ratatui::Frame<'_>, app: &App, ui: &Ui) {
                     let mut spans = vec![Span::raw(format!("{} {}", ui.marker(*on), name))];
                     if i == 0 && c.project_forced_off {
                         spans.push(Span::styled(
-                            "  (у сессии нет cwd — выключено; o — задать рабочую область)",
+                            "  (у выбранных сессий нет cwd — выключено; o — задать рабочую область)",
                             ui.style(Color::Yellow),
                         ));
                     }

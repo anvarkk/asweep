@@ -1,6 +1,7 @@
 //! Pure TUI state machine (§6.2): screens, navigation and toggles without any IO, so the logic
 //! is unit-testable; rendering lives in `crate::tui` (mod.rs) as a thin layer.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use crate::model::{Candidate, Confidence, ScanReport};
@@ -76,6 +77,8 @@ pub struct SessionScreen {
     pub input_buf: String,
     /// Cursor position within the *visible* (filtered) session list.
     pub cursor: usize,
+    /// Explicitly marked session ids (Space on the session screen). Empty means "use the cursor".
+    pub selected: HashSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,8 +132,9 @@ pub struct App {
     pub selected_harness: usize,
     /// Category defaults from config; used when opening a session (§6.1 screen 3).
     pub category_defaults: CategoriesScreen,
-    /// Session index chosen on the session screen (filled by Enter there).
-    pub selected_session: Option<usize>,
+    /// Session indices chosen on the session screen (filled by Enter there): all explicitly
+    /// marked sessions, or just the cursor row when nothing was marked.
+    pub selected_sessions: Vec<usize>,
     /// Back-navigation stack (§6.1 `Esc` returns to the previous screen).
     pub nav_stack: Vec<Screen>,
 }
@@ -142,7 +146,7 @@ impl App {
             workspace_override: None,
             selected_harness: 0,
             category_defaults: CategoriesScreen::default(),
-            selected_session: None,
+            selected_sessions: Vec::new(),
             nav_stack: Vec::new(),
         }
     }
@@ -320,7 +324,17 @@ pub fn parse_confirm(input: &str) -> bool {
 
 fn category_names(c: &CategoriesScreen) -> Vec<(bool, String)> {
     vec![
-        (c.project, format!("project{}", if c.project_forced_off { " (выключено: у сессии нет cwd)" } else { "" })),
+        (
+            c.project,
+            format!(
+                "project{}",
+                if c.project_forced_off {
+                    " (выключено: у выбранных сессий нет cwd)"
+                } else {
+                    ""
+                }
+            ),
+        ),
         (c.temp, "temp".into()),
         (c.home, "home".into()),
         (c.processes, "processes".into()),
@@ -456,17 +470,61 @@ pub fn update(app: &mut App, key: KeyEvent) -> Action {
             Action::None
         }
         (Screen::Session(_), Char('r')) => Action::RefreshSessions,
+        (Screen::Session(s), Char(' ')) => {
+            let vis = visible_sessions(s);
+            if let Some(&idx) = vis.get(clamp(s.cursor, vis.len())) {
+                let id = s.sessions[idx].session_id.clone();
+                if let Screen::Session(s) = &mut app.screen {
+                    if !s.selected.remove(&id) {
+                        s.selected.insert(id);
+                    }
+                }
+            }
+            Action::None
+        }
+        (Screen::Session(s), Char('a')) => {
+            // Mark all currently visible sessions; if all are already marked, unmark them.
+            let ids: Vec<String> = visible_sessions(s).into_iter().map(|i| s.sessions[i].session_id.clone()).collect();
+            if !ids.is_empty() {
+                if let Screen::Session(s) = &mut app.screen {
+                    let all_marked = ids.iter().all(|id| s.selected.contains(id));
+                    for id in &ids {
+                        if all_marked {
+                            s.selected.remove(id);
+                        } else {
+                            s.selected.insert(id.clone());
+                        }
+                    }
+                }
+            }
+            Action::None
+        }
         (Screen::Session(s), Enter) => {
             let vis = visible_sessions(s);
             if vis.is_empty() {
                 return Action::None;
             }
-            let idx = vis[clamp(s.cursor, vis.len())];
-            app.selected_session = Some(idx);
-            // Categories screen with config defaults (§6.1 screen 3).
+            // Explicit Space marks win; with no marks Enter picks the cursor row as before.
+            let mut chosen: Vec<usize> = if s.selected.is_empty() {
+                Vec::new()
+            } else {
+                s.sessions
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, sess)| s.selected.contains(&sess.session_id))
+                    .map(|(i, _)| i)
+                    .collect()
+            };
+            if chosen.is_empty() {
+                chosen.push(vis[clamp(s.cursor, vis.len())]);
+            }
+            app.selected_sessions = chosen.clone();
+            // Categories screen with config defaults (§6.1 screen 3). `project` is forced off
+            // only when none of the chosen sessions has a cwd and `o` did not set a workspace.
             let mut cat = app.category_defaults.clone();
             cat.cursor = 0;
-            if s.sessions[idx].cwd.is_none() && app.workspace_override.is_none() {
+            let any_cwd = chosen.iter().any(|&i| s.sessions[i].cwd.is_some());
+            if !any_cwd && app.workspace_override.is_none() {
                 cat.project_forced_off = true;
                 cat.project = false;
             }
@@ -864,6 +922,7 @@ mod tests {
             typing: None,
             input_buf: String::new(),
             cursor: 0,
+            selected: HashSet::new(),
         });
         // Type "/alph" → only the alpha session matches.
         update(&mut a, KeyEvent::Char('/'));
@@ -910,6 +969,7 @@ mod tests {
             typing: None,
             input_buf: String::new(),
             cursor: 0,
+            selected: HashSet::new(),
         });
         update(&mut a, KeyEvent::Enter);
         match a.screen {
@@ -1033,6 +1093,111 @@ mod tests {
         }
     }
 
+    fn mk_session(id: &str, cwd: Option<&str>) -> crate::model::SessionSummary {
+        crate::model::SessionSummary {
+            harness_id: "h".into(),
+            session_id: id.into(),
+            title: Some(format!("title {id}")),
+            cwd: cwd.map(PathBuf::from),
+            created_at_ms: 0,
+            updated_at_ms: 1,
+            storage_ref: String::new(),
+            parent_session_id: None,
+            message_count: Some(1),
+            archived: false,
+        }
+    }
+
+    #[test]
+    fn session_space_marks_multiple_and_enter_selects_all_marked() {
+        let mut a = app();
+        a.screen = Screen::Session(SessionScreen {
+            sessions: vec![mk_session("s1", Some("/p1")), mk_session("s2", Some("/p2")), mk_session("s3", None)],
+            show_subs: false,
+            query: String::new(),
+            typing: None,
+            input_buf: String::new(),
+            cursor: 0,
+            selected: HashSet::new(),
+        });
+        update(&mut a, KeyEvent::Char(' ')); // mark s1
+        update(&mut a, KeyEvent::MoveDown);
+        update(&mut a, KeyEvent::Char(' ')); // mark s2
+        match a.screen {
+            Screen::Session(ref s) => {
+                assert!(s.selected.contains("s1") && s.selected.contains("s2") && !s.selected.contains("s3"));
+            }
+            _ => panic!(),
+        }
+        update(&mut a, KeyEvent::Enter);
+        assert_eq!(a.selected_sessions, vec![0, 1]);
+        match a.screen {
+            Screen::Categories(ref c) => assert!(c.project && !c.project_forced_off),
+            _ => panic!(),
+        }
+        // Esc returns to the session screen with marks preserved.
+        update(&mut a, KeyEvent::Escape);
+        match a.screen {
+            Screen::Session(ref s) => {
+                assert_eq!(s.selected.len(), 2);
+                assert_eq!(s.cursor, 1);
+            }
+            _ => panic!(),
+        }
+    }
+
+    #[test]
+    fn session_multi_select_without_any_cwd_forces_project_off() {
+        let mut a = app();
+        a.screen = Screen::Session(SessionScreen {
+            sessions: vec![mk_session("s1", None), mk_session("s2", None)],
+            show_subs: false,
+            query: String::new(),
+            typing: None,
+            input_buf: String::new(),
+            cursor: 0,
+            selected: HashSet::new(),
+        });
+        update(&mut a, KeyEvent::Char('a')); // mark all visible
+        update(&mut a, KeyEvent::Char('a')); // unmark all visible
+        match a.screen {
+            Screen::Session(ref s) => assert!(s.selected.is_empty()),
+            _ => panic!(),
+        }
+        update(&mut a, KeyEvent::Char(' '));
+        update(&mut a, KeyEvent::MoveDown);
+        update(&mut a, KeyEvent::Char(' '));
+        update(&mut a, KeyEvent::Enter);
+        assert_eq!(a.selected_sessions, vec![0, 1]);
+        match a.screen {
+            Screen::Categories(ref c) => assert!(c.project_forced_off && !c.project),
+            _ => panic!(),
+        }
+    }
+
+    #[test]
+    fn session_select_all_respects_search_filter() {
+        let mut a = app();
+        a.screen = Screen::Session(SessionScreen {
+            sessions: vec![mk_session("s1", Some("/p1")), mk_session("s2", Some("/p2"))],
+            show_subs: false,
+            query: "s2".into(),
+            typing: None,
+            input_buf: String::new(),
+            cursor: 0,
+            selected: HashSet::new(),
+        });
+        update(&mut a, KeyEvent::Char('a'));
+        match a.screen {
+            Screen::Session(ref s) => {
+                assert!(s.selected.contains("s2") && !s.selected.contains("s1"));
+            }
+            _ => panic!(),
+        }
+        update(&mut a, KeyEvent::Enter);
+        assert_eq!(a.selected_sessions, vec![1]);
+    }
+
     #[test]
     fn preview_toggle_semantics() {
         let report = ScanReport {
@@ -1040,6 +1205,7 @@ mod tests {
             scan_id: "s".into(),
             harness_id: "h".into(),
             session_id: None,
+            session_ids: Vec::new(),
             workspace_root: None,
             categories: vec![],
             mode: crate::model::ScanMode::PostHoc,

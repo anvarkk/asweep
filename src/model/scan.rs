@@ -69,6 +69,10 @@ pub struct ScanReport {
     pub harness_id: String,
     #[serde(default)]
     pub session_id: Option<String>,
+    /// All sessions covered by the report: one for a normal scan, several for a merged
+    /// multi-session scan (TUI multi-select or `--session a,b`).
+    #[serde(default)]
+    pub session_ids: Vec<String>,
     #[serde(default)]
     pub workspace_root: Option<PathBuf>,
     #[serde(default)]

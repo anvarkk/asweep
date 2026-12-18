@@ -53,8 +53,9 @@ pub enum Command {
     Scan {
         #[arg(long)]
         harness: Option<String>,
-        #[arg(long)]
-        session: Option<String>,
+        /// Сессия: id, однозначный префикс или `last`; можно несколько через запятую или повторять флаг
+        #[arg(long, value_delimiter = ',')]
+        session: Vec<String>,
         #[arg(long)]
         cwd: Option<PathBuf>,
         #[arg(long, value_delimiter = ',')]
@@ -69,8 +70,9 @@ pub enum Command {
     Clean {
         #[arg(long)]
         harness: Option<String>,
-        #[arg(long)]
-        session: Option<String>,
+        /// Сессия: id, однозначный префикс или `last`; можно несколько через запятую или повторять флаг
+        #[arg(long, value_delimiter = ',')]
+        session: Vec<String>,
         #[arg(long)]
         cwd: Option<PathBuf>,
         #[arg(long, value_delimiter = ',')]

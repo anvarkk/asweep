@@ -121,7 +121,7 @@ fn execute(cli: &Cli) -> Result<i32> {
         Some(Command::Scan { harness, session, cwd, categories, include_review, json }) => scancmd::scan(
             &ctx,
             harness.as_deref(),
-            session.as_deref(),
+            session,
             cwd.as_deref(),
             categories.as_deref(),
             *include_review,
@@ -130,7 +130,7 @@ fn execute(cli: &Cli) -> Result<i32> {
         Some(Command::Clean { harness, session, cwd, categories, include_review, yes, json }) => scancmd::clean(
             &ctx,
             harness.as_deref(),
-            session.as_deref(),
+            session,
             cwd.as_deref(),
             categories.as_deref(),
             *include_review,

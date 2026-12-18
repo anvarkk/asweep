@@ -209,6 +209,95 @@ fn opencode_list_scan_and_clean_are_readonly_safe() {
     env.cmd().args(["scan", "--json"]).env("OPENCODE_DB", &db).assert().code(1);
 }
 
+/// Append a second OpenCode session to an OpenCode fixture DB; it writes `<dir>/<file>`.
+fn opencode_add_session(db: &Path, session_id: &str, dir: &Path, file: &str, updated_ms: i64) {
+    let conn = Connection::open(db).unwrap();
+    let dir = dir.to_string_lossy().replace('\\', "/");
+    let title = format!("task {session_id}");
+    conn.execute(
+        "INSERT INTO session_v2 VALUES (?1, NULL, ?2, ?3, ?4, ?5)",
+        rusqlite::params![session_id, &dir, &title, updated_ms - 900_000, updated_ms],
+    )
+    .unwrap();
+    let message_id = format!("m_{session_id}");
+    conn.execute(
+        "INSERT INTO session_message VALUES (?1, ?2, 'assistant')",
+        rusqlite::params![&message_id, session_id],
+    )
+    .unwrap();
+    let tool_write = format!(
+        r#"{{"type":"tool","name":"write","state":{{"status":"completed","input":{{"path":"{}/{}"}}}},"time":{{"created":{},"completed":{}}}}}"#,
+        dir,
+        file,
+        updated_ms - 800_000,
+        updated_ms - 799_000
+    );
+    conn.execute(
+        "INSERT INTO session_part VALUES (?1, ?2, ?3, 1, 'tool', ?4)",
+        rusqlite::params![format!("p_{session_id}"), &message_id, session_id, &tool_write],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO session_part VALUES (?1, ?2, ?3, 2, 'text', ?4)",
+        rusqlite::params![format!("t_{session_id}"), &message_id, session_id, r#"{"type":"text","text":"Done."}"#],
+    )
+    .unwrap();
+}
+
+#[test]
+fn multi_session_scan_and_clean_apply_together() {
+    let env = Env::new();
+    let db = env.tmp.path().join("opencode").join("opencode.db");
+    opencode_fixture(&db, &env.proj);
+    let proj2 = env.tmp.path().join("proj2");
+    std::fs::create_dir_all(&proj2).unwrap();
+    opencode_add_session(&db, "ses_cli_2", &proj2, "debug2.log", 1_700_000_990_000);
+    std::fs::write(env.proj.join("debug.log"), "junk1\n").unwrap();
+    std::fs::write(proj2.join("debug2.log"), "junk2\n").unwrap();
+
+    // Comma-separated selectors scan both sessions and merge their candidates.
+    let assert = env
+        .cmd()
+        .args(["scan", "--harness", "opencode", "--session", "ses_cli_1,ses_cli_2", "--json"])
+        .env("OPENCODE_DB", &db)
+        .assert()
+        .success();
+    let v = json_out(&assert);
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["data"]["session_id"], serde_json::Value::Null);
+    let ids: Vec<&str> = v["data"]["session_ids"].as_array().unwrap().iter().filter_map(|x| x.as_str()).collect();
+    assert_eq!(ids, vec!["ses_cli_1", "ses_cli_2"]);
+    let display: Vec<String> = v["data"]["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c.get("File"))
+        .filter_map(|f| f["display_path"].as_str().map(str::to_string))
+        .collect();
+    assert!(display.iter().any(|p| p.ends_with("debug.log")), "{display:?}");
+    assert!(display.iter().any(|p| p.ends_with("debug2.log")), "{display:?}");
+
+    // Repeated --session flags also work and clean applies both sessions in one transaction.
+    let assert = env
+        .cmd()
+        .args(["clean", "--harness", "opencode", "--session", "ses_cli_1", "--session", "ses_cli_2", "--yes", "--json"])
+        .env("OPENCODE_DB", &db)
+        .assert()
+        .success();
+    let v = json_out(&assert);
+    assert_eq!(v["data"]["mode"], "applied");
+    assert!(!env.proj.join("debug.log").exists());
+    assert!(!proj2.join("debug2.log").exists());
+    let txn_id = v["data"]["txnId"].as_str().unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(env.home.join("data/journal").join(format!("{txn_id}.json"))).unwrap(),
+    )
+    .unwrap();
+    let manifest_ids: Vec<&str> =
+        manifest["session_ids"].as_array().unwrap().iter().filter_map(|x| x.as_str()).collect();
+    assert_eq!(manifest_ids, vec!["ses_cli_1", "ses_cli_2"]);
+}
+
 /// Fake agent: writes `debug.log`, spawns a long-lived background process, waits >1 s so the
 /// descendant poller observes it, then exits with code 7.
 #[cfg(windows)]
