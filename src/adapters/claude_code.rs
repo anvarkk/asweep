@@ -304,8 +304,15 @@ mod tests {
         main
     }
 
+    /// Both tests mutate `CLAUDE_CONFIG_DIR`; serialize them so they cannot race.
+    fn env_lock() -> &'static std::sync::Mutex<()> {
+        static M: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+        M.get_or_init(|| std::sync::Mutex::new(()))
+    }
+
     #[test]
     fn list_and_read() {
+        let _guard = env_lock().lock().unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         write_fixture(tmp.path());
         std::env::set_var("CLAUDE_CONFIG_DIR", tmp.path().to_str().unwrap());
@@ -334,6 +341,7 @@ mod tests {
 
     #[test]
     fn missing_root_not_installed() {
+        let _guard = env_lock().lock().unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         std::env::set_var("CLAUDE_CONFIG_DIR", tmp.path().join("nope").to_str().unwrap());
         let ctx = AdapterContext::new(tmp.path().join("home"), tmp.path().join("data"), tmp.path().join("config"));

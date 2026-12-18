@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn absolute_path_tokens_extraction() {
         let toks = absolute_path_tokens(r#"node C:\proj\server.js --flag "/c/tmp/x""#);
-        assert!(toks.iter().any(|t| t.contains("c:/proj/server.js")));
+        assert!(toks.iter().any(|t| t.eq_ignore_ascii_case("c:/proj/server.js")));
         assert!(toks.iter().any(|t| t.contains("/c/tmp/x")));
     }
 

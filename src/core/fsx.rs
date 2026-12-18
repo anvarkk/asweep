@@ -62,6 +62,11 @@ pub fn canonicalize(p: &Path) -> Option<PathBuf> {
     Some(c)
 }
 
+/// Canonical form when resolvable, otherwise the path unchanged (best-effort).
+pub fn canonical_or_self(p: &Path) -> PathBuf {
+    canonicalize(p).unwrap_or_else(|| p.to_path_buf())
+}
+
 /// `true` when the entry itself is a symlink (from `symlink_metadata`).
 pub fn is_symlink(meta: &std::fs::Metadata) -> bool {
     meta.file_type().is_symlink()

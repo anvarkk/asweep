@@ -26,8 +26,9 @@ fn build_globs(patterns: &[&str]) -> GlobSet {
     builder.build().unwrap_or_else(|_| GlobSet::empty())
 }
 
-/// Garbage basenames (Appendix A, `garbage`).
-const GARBAGE_NAMES: &[&str] = &[".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db"];
+/// Garbage basenames (Appendix A, `garbage`). Canonical casing is matched as-is on POSIX;
+/// on Windows matching is case-insensitive.
+const GARBAGE_NAMES: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini", "ehthumbs.db"];
 /// Garbage extensions/suffixes.
 const GARBAGE_EXT: &[&str] = &[
     ".tmp",
@@ -95,47 +96,47 @@ impl PatternRules {
         is_dir: bool,
         rel_hint: Option<&str>,
     ) -> (PatternClass, Option<String>) {
-        let lower = if cfg!(windows) { basename.to_lowercase() } else { basename.to_string() };
+        let key = if cfg!(windows) { basename.to_lowercase() } else { basename.to_string() };
 
         // Extra user patterns (config `rules.extra_garbage_patterns`) match basename and rel path.
-        if self.extra_garbage.is_match(&lower) || rel_hint.map(|r| self.extra_garbage.is_match(r)).unwrap_or(false) {
+        if self.extra_garbage.is_match(&key) || rel_hint.map(|r| self.extra_garbage.is_match(r)).unwrap_or(false) {
             return (PatternClass::Garbage, Some("extra-garbage".to_string()));
         }
 
-        if GARBAGE_NAMES.contains(&lower.as_str()) {
-            return (PatternClass::Garbage, Some(lower.clone()));
+        if name_in(&key, GARBAGE_NAMES) {
+            return (PatternClass::Garbage, Some(key.clone()));
         }
         for ext in GARBAGE_EXT {
-            if lower.ends_with(ext) {
+            if key.ends_with(ext) {
                 // `core.*` special case: extension .dmp etc. already covered; handle `*~`.
                 return (PatternClass::Garbage, Some(format!("*{}", ext)));
             }
         }
-        if lower.starts_with("core.") && lower.len() > 5 {
+        if key.starts_with("core.") && key.len() > 5 {
             return (PatternClass::Garbage, Some("core.*".to_string()));
         }
         // Copies: "x copy.txt", "x copy (1).txt", "x.copy.txt"
-        if is_copy_name(&lower) {
+        if is_copy_name(&key) {
             return (PatternClass::Garbage, Some("copy-name".to_string()));
         }
-        if lower.starts_with("untitled") || lower.starts_with("untitled-") {
-            return (PatternClass::Garbage, Some(lower.clone()));
+        if key.starts_with("untitled") || key.starts_with("untitled-") {
+            return (PatternClass::Garbage, Some(key.clone()));
         }
-        if is_dir && GARBAGE_DIRS.contains(&lower.as_str()) {
-            return (PatternClass::Garbage, Some(lower.clone()));
+        if is_dir && name_in(&key, GARBAGE_DIRS) {
+            return (PatternClass::Garbage, Some(key.clone()));
         }
 
-        if CACHE_NAMES.contains(&lower.as_str()) {
-            return (PatternClass::Cache, Some(lower.clone()));
+        if name_in(&key, CACHE_NAMES) {
+            return (PatternClass::Cache, Some(key.clone()));
         }
-        if BUILD_NAMES.contains(&lower.as_str()) || lower.ends_with(".tsbuildinfo") {
+        if name_in(&key, BUILD_NAMES) || key.ends_with(".tsbuildinfo") {
             return (
                 PatternClass::Build,
-                Some(if lower.ends_with(".tsbuildinfo") { "*.tsbuildinfo".into() } else { lower.clone() }),
+                Some(if key.ends_with(".tsbuildinfo") { "*.tsbuildinfo".into() } else { key.clone() }),
             );
         }
-        if DEP_NAMES.contains(&lower.as_str()) {
-            return (PatternClass::Dep, Some(lower.clone()));
+        if name_in(&key, DEP_NAMES) {
+            return (PatternClass::Dep, Some(key.clone()));
         }
         (PatternClass::None, None)
     }
@@ -145,6 +146,11 @@ impl PatternRules {
         let lower = if cfg!(windows) { basename.to_lowercase() } else { basename.to_string() };
         self.protect.is_match(&lower) || rel_hint.map(|r| self.protect.is_match(r)).unwrap_or(false)
     }
+}
+
+/// Case-insensitive built-in name matching on Windows; exact casing elsewhere (§Appendix A).
+fn name_in(key: &str, names: &[&str]) -> bool {
+    names.iter().any(|n| if cfg!(windows) { key.eq_ignore_ascii_case(n) } else { key == *n })
 }
 
 fn is_copy_name(lower: &str) -> bool {
@@ -414,17 +420,20 @@ mod tests {
 
     #[test]
     fn deny_roots() {
-        let tmp = tempfile::tempdir().unwrap();
+        // Synthetic POSIX-style paths: real tempdirs on macOS live under /var/folders, which
+        // would trip the /var deny root independently of the deny logic under test.
+        let home = Path::new("/home/u");
         let ctx = DenyContext {
-            home_dir: tmp.path().to_path_buf(),
-            temp_dirs: vec![tmp.path().join("t1")],
-            data_dir: tmp.path().join("data"),
-            config_dir: tmp.path().join("cfg"),
-            workspace_root: Some(tmp.path().join("ws")),
+            home_dir: home.to_path_buf(),
+            temp_dirs: vec![home.join("tmp"), PathBuf::from("/tmp")],
+            data_dir: home.join("data"),
+            config_dir: home.join("cfg"),
+            workspace_root: Some(home.join("ws")),
         };
         assert_eq!(deny_reason(&ctx.home_dir, &ctx), Some("deny-root"));
-        assert_eq!(deny_reason(&tmp.path().join("Documents/file.txt"), &ctx), Some("deny-home-protected"));
-        assert_eq!(deny_reason(&tmp.path().join("ws/.git/config"), &ctx), Some("deny-git"));
-        assert_eq!(deny_reason(&tmp.path().join("ws/src/main.rs"), &ctx), None);
+        assert_eq!(deny_reason(&home.join("Documents/file.txt"), &ctx), Some("deny-home-protected"));
+        assert_eq!(deny_reason(&home.join("ws/.git/config"), &ctx), Some("deny-git"));
+        assert_eq!(deny_reason(&home.join("ws/src/main.rs"), &ctx), None);
+        assert_eq!(deny_reason(&home.join("tmp/x.tmp"), &ctx), None);
     }
 }

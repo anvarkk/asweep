@@ -139,7 +139,7 @@ mod tests {
     fn parses_normal_and_untracked() {
         let cwd = Path::new("/repo");
         let st =
-            parse("1 .M N... 100644 100644 100644 abc abc src\\a.txt\u{0}? new/file.txt\u{0}! ignored.log\u{0}", cwd);
+            parse("1 .M N... 100644 100644 100644 abc abc src/a.txt\u{0}? new/file.txt\u{0}! ignored.log\u{0}", cwd);
         assert_eq!(st.tracked_modified, vec![PathBuf::from("/repo/src/a.txt")]);
         assert_eq!(st.untracked, vec![PathBuf::from("/repo/new/file.txt")]);
     }

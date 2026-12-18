@@ -78,7 +78,8 @@ mod tests {
     fn basename_mention() {
         let p = Path::new("/proj/scratch/dbg.js");
         assert!(mentioned_in_final(p, "Готово: переписал scratch/dbg.js", None));
-        assert!(mentioned_in_final(p, "обновил DBG.JS", Some(Path::new("/proj"))));
+        // Case-insensitive matching is Windows-only (§7.5).
+        assert_eq!(mentioned_in_final(p, "обновил DBG.JS", Some(Path::new("/proj"))), cfg!(windows));
     }
 
     #[test]

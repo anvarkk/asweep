@@ -165,7 +165,11 @@ impl<'a> ScanState<'a> {
                 _ => None,
             };
             if let Some(root) = expected_root {
-                if !fsx::is_inside_or_same(&root, &canon) && !fsx::paths_equal(&root, &canon) {
+                // Compare canonical forms on both sides: temp/workspace roots from config or
+                // tempfile may differ from the resolved path by short names (Windows `RUNNER~1`)
+                // or symlinked prefixes (macOS `/var` → `/private/var`).
+                let root_canon = fsx::canonical_or_self(&root);
+                if !fsx::is_inside_or_same(&root_canon, &canon) {
                     self.warnings.push(format!("outside-root:{}", display(path)));
                     return false;
                 }
