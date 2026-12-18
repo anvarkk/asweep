@@ -119,7 +119,7 @@ impl PatternRules {
         if is_copy_name(&key) {
             return (PatternClass::Garbage, Some("copy-name".to_string()));
         }
-        if key.starts_with("untitled") || key.starts_with("untitled-") {
+        if key.starts_with("Untitled") || key.starts_with("untitled") {
             return (PatternClass::Garbage, Some(key.clone()));
         }
         if is_dir && name_in(&key, GARBAGE_DIRS) {

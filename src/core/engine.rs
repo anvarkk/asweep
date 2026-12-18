@@ -1223,9 +1223,16 @@ mod tests {
         let ws = home.join("ws");
         std::fs::create_dir_all(&temp_root).unwrap();
         std::fs::create_dir_all(&ws).unwrap();
+        // On macOS the system temp dir lives under /var/folders; real runs always include it
+        // as a temp root (and are exempt from the /var deny root).
+        let mut temp_dirs = vec![temp_root.clone()];
+        let sys_tmp = std::env::temp_dir();
+        if !temp_dirs.iter().any(|t| fsx::paths_equal(t, &sys_tmp)) {
+            temp_dirs.push(sys_tmp);
+        }
         let ctx = EngineContext {
             home_dir: home.to_path_buf(),
-            temp_dirs: vec![temp_root.clone()],
+            temp_dirs,
             data_dir: home.join("data"),
             config_dir: home.join("cfg"),
         };
