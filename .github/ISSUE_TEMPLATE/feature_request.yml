@@ -1,0 +1,46 @@
+name: Feature request
+description: Suggest an improvement or a new adapter/harness integration.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to achieve, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should asweep behave? Include CLI/TUI sketches if relevant.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Adapter / new harness
+        - Scan rules or categories
+        - Cleanup / quarantine / restore
+        - TUI
+        - CLI / JSON output
+        - Performance / memory
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and the README limitations first.
+          required: true
+        - label: I understand new dependencies and weakened safety rules are unlikely to be accepted.
+          required: true

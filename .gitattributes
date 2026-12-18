@@ -1,0 +1,5 @@
+# Normalize line endings for text files; keep test fixtures byte-exact.
+* text=auto eol=lf
+*.zst binary
+*.zstd binary
+*.db binary

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability or potential data loss
+    url: https://github.com/anvarkk/asweep/security/advisories/new
+    about: Report safety-rule bypasses, data loss or other vulnerabilities privately.
+  - name: Question / discussion
+    url: https://github.com/anvarkk/asweep/discussions
+    about: Ask usage questions or share setups (if Discussions are enabled).
