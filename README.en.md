@@ -14,6 +14,36 @@ quarantine with a journal, restore, and permanent purge.
 > asweep really moves/deletes files. Preview first: dry-run is the default, and `review`
 > candidates are only applied on explicit opt-in (`--include-review` or TUI selection).
 
+## Download
+
+Prebuilt binaries are published on [GitHub Releases](https://github.com/anvarkk/asweep/releases):
+
+| Platform | File |
+|---|---|
+| Windows x64 | `asweep-<version>-x86_64-pc-windows-msvc.zip` (`asweep.exe`, `agentsweep.exe`) |
+| Linux x64 | `asweep-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| macOS Apple Silicon | `asweep-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `asweep-<version>-x86_64-apple-darwin.tar.gz` |
+
+Unpack the archive and run `asweep` — neither Rust nor Node is required. On Windows,
+double-clicking `asweep.exe` opens the interactive TUI; from a terminal use `.\asweep.exe`.
+On Linux/macOS run `chmod +x asweep agentsweep` if needed.
+
+Checksums are published next to the archives in `SHA256SUMS.txt`:
+
+```sh
+sha256sum -c SHA256SUMS.txt                # Linux
+shasum -a 256 -c SHA256SUMS.txt            # macOS
+```
+
+```powershell
+Get-FileHash .\asweep-*.zip -Algorithm SHA256   # Windows PowerShell — compare with SHA256SUMS.txt
+```
+
+First run: `asweep doctor` shows the environment and detected adapters; `asweep` opens the TUI.
+A TUI scan changes nothing until you confirm in the preview (`review` candidates are not
+selected by default).
+
 ## Build
 
 Requires Rust stable (≥ 1.85; `rust-toolchain.toml` pins the channel).
@@ -136,12 +166,12 @@ Actual release-build numbers (Windows x64, `opt-level="s"`, LTO, stripped; best 
 
 | Scenario | Target | Cap | Measured | Status |
 |---|---|---|---|---|
-| Cold start `--help` | ≤ 15 ms | 40 ms | **8.5 ms** (avg 17 ms) | target met |
-| Peak RSS `--help` | ≤ 5 MB | 10 MB | **3.9 MB** | target met |
-| `run` idle RSS | ≤ 8 MB | 15 MB | 13.0 MB | within cap, above target |
+| Cold start `--help` | ≤ 15 ms | 40 ms | **12 ms** (avg 17.6 ms) | target met |
+| Peak RSS `--help` | ≤ 5 MB | 10 MB | **3.6 MB** | target met |
+| `run` idle RSS | ≤ 8 MB | 15 MB | 13.2 MB | within cap, above target |
 | `run` idle CPU | ≈ 0% | < 0.3% | **0%** | target met |
-| Peak RSS `scan` (typical) | ≤ 25 MB | 40 MB | **19.3–20.2 MB** | target met |
-| `scan` time (OpenCode, ~250 MB DB) | ≤ 0.7 s | 2 s | **0.44–0.46 s** | target met |
+| Peak RSS `scan` (typical) | ≤ 25 MB | 40 MB | **21.9 MB** | target met |
+| `scan` time (OpenCode, ~250 MB DB) | ≤ 0.7 s | 2 s | **0.45 s** | target met |
 | Release binary size | ≤ 7 MB | 10 MB | **3.05 MB** | target met |
 
 Notes:
@@ -150,7 +180,9 @@ Notes:
   without a `.gitignore` where `target/` (thousands of files, ~3 GB) is untracked, the post-hoc
   scan honestly lists them as `review` candidates: ~4.6 s and ~64 MB RSS (within the worst-case
   memory cap, but over 2 s). Keep `/target/` in `.gitignore`.
-- Average `--help` time includes PowerShell process-launch noise; best-of was 8.5 ms.
+- Average `--help` time includes PowerShell process-launch noise; best-of was 12 ms.
+- Numbers vary by machine and session content; re-run `scripts/measure.ps1 -Reps 3` /
+  `scripts/measure.sh` for current values.
 - The worst case (100k-entry baseline + ~1 GB DB) was not reproduced on the dev machine.
 
 ## Tests

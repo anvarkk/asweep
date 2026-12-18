@@ -37,7 +37,9 @@ alias) that cleans up after AI coding agent harnesses.
   `purge`, `doctor`, with a uniform `--json` envelope and exit codes 0/1/2/3.
 - **Docs and tooling:** README in Russian and English, resource measurement scripts
   (`scripts/measure.ps1`, `scripts/measure.sh`), synthetic fixtures and 126 tests, sidecar
-  adapter example (`examples/adapters/fs-notes`), GitHub Actions CI.
+  adapter example (`examples/adapters/fs-notes`), GitHub Actions CI and a release workflow
+  publishing prebuilt archives (Windows x64, Linux x64, macOS arm64/x64) with
+  `SHA256SUMS.txt`.
 
 ### Known limitations
 
