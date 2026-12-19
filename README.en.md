@@ -191,20 +191,23 @@ Notes:
 
 ## Tests
 
-`cargo test` (131 tests: 112 unit, 11 CLI, 8 integration) covers: classification
+`cargo test` (143 tests: 122 unit, 13 CLI, 8 integration) covers: classification
 (evidence→confidence table), path canonicalization and the deny list, tolerant JSONL/zstd
 (single- and multi-frame), the apply_patch parser, mentions in the final answer, command
 matching, `--older-than`, built-in adapters on synthetic fixtures (the OpenCode SQLite DB is
 built via rusqlite), the sidecar contract (broken/duplicate ids, errors and timeouts), the temp
 scan (nested roots, workspace inside temp, own data), baseline/diff/git, quarantine
 apply→restore→purge, changed-since-scan, locked files, restore conflicts, reconcile after a
-crash, the TUI state reducer (including multi-session selection), merging reports from several
-sessions, the full CLI loop on the built binary (exit codes 0/1/2/3, JSON without ANSI,
-`--session a,b` for `scan`/`clean`), and `run` with a fake agent (exit-code passthrough,
-obvious cleanup, background descendant). All tests run in temp directories and never touch real storage.
+crash, the TUI state reducer (including multi-session selection and search edge cases), TUI
+rendering via `TestBackend` (selection markers/counter, forced-off `project` explanation,
+preview), merging reports from several sessions (dedup, evidence union, differing workspace
+roots), the full CLI loop on the built binary (exit codes 0/1/2/3, JSON without ANSI,
+`--session a,b` for `scan`/`clean`, duplicate selectors, a shared file written by two
+sessions, unknown selector), and `run` with a fake agent (exit-code passthrough, obvious
+cleanup, background descendant). All tests run in temp directories and never touch real storage.
 
-Not yet automated: TUI rendering via `TestBackend` and an interactive TUI smoke run;
-plain `cargo test` does not build the adapter example unless `--all-targets` is passed.
+Not yet automated: an interactive TUI smoke run; plain `cargo test` does not build the
+adapter example unless `--all-targets` is passed.
 
 ## MVP limitations
 

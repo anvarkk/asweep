@@ -140,6 +140,9 @@ fn opencode_list_scan_and_clean_are_readonly_safe() {
     let v = json_out(&assert);
     assert_eq!(v["ok"], true);
     assert_eq!(v["data"]["mode"], "post_hoc");
+    // Single-session JSON keeps session_id and also carries the additive session_ids list.
+    assert_eq!(v["data"]["session_id"], "ses_cli_1");
+    assert_eq!(v["data"]["session_ids"], serde_json::json!(["ses_cli_1"]));
     let file_candidates: Vec<&serde_json::Value> =
         v["data"]["candidates"].as_array().unwrap().iter().filter_map(|c| c.get("File")).collect();
     let cands: Vec<&&serde_json::Value> = file_candidates
@@ -209,8 +212,9 @@ fn opencode_list_scan_and_clean_are_readonly_safe() {
     env.cmd().args(["scan", "--json"]).env("OPENCODE_DB", &db).assert().code(1);
 }
 
-/// Append a second OpenCode session to an OpenCode fixture DB; it writes `<dir>/<file>`.
-fn opencode_add_session(db: &Path, session_id: &str, dir: &Path, file: &str, updated_ms: i64) {
+/// Append a second OpenCode session to an OpenCode fixture DB; it writes `<dir>/<file>` and
+/// finishes with `final_text`.
+fn opencode_add_session(db: &Path, session_id: &str, dir: &Path, file: &str, final_text: &str, updated_ms: i64) {
     let conn = Connection::open(db).unwrap();
     let dir = dir.to_string_lossy().replace('\\', "/");
     let title = format!("task {session_id}");
@@ -237,9 +241,10 @@ fn opencode_add_session(db: &Path, session_id: &str, dir: &Path, file: &str, upd
         rusqlite::params![format!("p_{session_id}"), &message_id, session_id, &tool_write],
     )
     .unwrap();
+    let text = serde_json::json!({ "type": "text", "text": final_text }).to_string();
     conn.execute(
         "INSERT INTO session_part VALUES (?1, ?2, ?3, 2, 'text', ?4)",
-        rusqlite::params![format!("t_{session_id}"), &message_id, session_id, r#"{"type":"text","text":"Done."}"#],
+        rusqlite::params![format!("t_{session_id}"), &message_id, session_id, &text],
     )
     .unwrap();
 }
@@ -251,7 +256,7 @@ fn multi_session_scan_and_clean_apply_together() {
     opencode_fixture(&db, &env.proj);
     let proj2 = env.tmp.path().join("proj2");
     std::fs::create_dir_all(&proj2).unwrap();
-    opencode_add_session(&db, "ses_cli_2", &proj2, "debug2.log", 1_700_000_990_000);
+    opencode_add_session(&db, "ses_cli_2", &proj2, "debug2.log", "Done.", 1_700_000_990_000);
     std::fs::write(env.proj.join("debug.log"), "junk1\n").unwrap();
     std::fs::write(proj2.join("debug2.log"), "junk2\n").unwrap();
 
@@ -296,6 +301,77 @@ fn multi_session_scan_and_clean_apply_together() {
     let manifest_ids: Vec<&str> =
         manifest["session_ids"].as_array().unwrap().iter().filter_map(|x| x.as_str()).collect();
     assert_eq!(manifest_ids, vec!["ses_cli_1", "ses_cli_2"]);
+}
+
+#[test]
+fn multi_session_duplicate_and_last_selectors_collapse_to_one_session() {
+    let env = Env::new();
+    let db = env.tmp.path().join("opencode").join("opencode.db");
+    opencode_fixture(&db, &env.proj);
+    std::fs::write(env.proj.join("debug.log"), "junk\n").unwrap();
+
+    let assert = env
+        .cmd()
+        .args(["scan", "--harness", "opencode", "--session", "ses_cli_1,ses_cli_1,last", "--json"])
+        .env("OPENCODE_DB", &db)
+        .assert()
+        .success();
+    let v = json_out(&assert);
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["data"]["session_id"], "ses_cli_1");
+    assert_eq!(v["data"]["session_ids"], serde_json::json!(["ses_cli_1"]));
+    let files: Vec<&serde_json::Value> = v["data"]["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c.get("File"))
+        .filter(|f| f["display_path"].as_str().is_some_and(|p| p.ends_with("debug.log")))
+        .collect();
+    assert_eq!(files.len(), 1, "{v}");
+    assert_eq!(files[0]["confidence"], "obvious");
+}
+
+#[test]
+fn multi_session_shared_file_is_merged_and_unknown_selector_is_usage_error() {
+    let env = Env::new();
+    let db = env.tmp.path().join("opencode").join("opencode.db");
+    opencode_fixture(&db, &env.proj);
+    // The second session writes the same file and mentions it in its final answer.
+    opencode_add_session(&db, "ses_cli_2", &env.proj, "debug.log", "I updated debug.log for you.", 1_700_000_990_000);
+    std::fs::write(env.proj.join("debug.log"), "junk\n").unwrap();
+
+    let assert = env
+        .cmd()
+        .args(["scan", "--harness", "opencode", "--session", "ses_cli_1,ses_cli_2", "--json"])
+        .env("OPENCODE_DB", &db)
+        .assert()
+        .success();
+    let v = json_out(&assert);
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["data"]["session_id"], serde_json::Value::Null);
+    assert_eq!(v["data"]["session_ids"], serde_json::json!(["ses_cli_1", "ses_cli_2"]));
+    let files: Vec<&serde_json::Value> = v["data"]["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c.get("File"))
+        .filter(|f| f["display_path"].as_str().is_some_and(|p| p.ends_with("debug.log")))
+        .collect();
+    assert_eq!(files.len(), 1, "shared file must be deduped: {v}");
+    assert_eq!(files[0]["confidence"], "obvious");
+    assert_eq!(files[0]["evidence"]["mentioned_in_final"], true, "evidence must be unioned: {v}");
+
+    // An unknown selector anywhere in the list rejects the whole command before scanning (exit 2).
+    let assert = env
+        .cmd()
+        .args(["scan", "--harness", "opencode", "--session", "ses_cli_1,nope", "--json"])
+        .env("OPENCODE_DB", &db)
+        .assert()
+        .code(2);
+    let v = json_out(&assert);
+    assert_eq!(v["ok"], false);
+    assert_eq!(v["error"]["code"], "SESSION_NOT_FOUND");
+    assert!(env.proj.join("debug.log").exists());
 }
 
 /// Fake agent: writes `debug.log`, spawns a long-lived background process, waits >1 s so the

@@ -1199,6 +1199,114 @@ mod tests {
     }
 
     #[test]
+    fn session_marks_persist_across_search_and_follow_list_order() {
+        let mut a = app();
+        a.screen = Screen::Session(SessionScreen {
+            sessions: vec![mk_session("s1", Some("/p1")), mk_session("s2", Some("/p2")), mk_session("s3", Some("/p3"))],
+            show_subs: false,
+            query: String::new(),
+            typing: None,
+            input_buf: String::new(),
+            cursor: 0,
+            selected: HashSet::new(),
+        });
+        // Mark s3 first, then s1: selection order at Enter must still follow the session list.
+        update(&mut a, KeyEvent::MoveDown);
+        update(&mut a, KeyEvent::MoveDown);
+        update(&mut a, KeyEvent::Char(' '));
+        update(&mut a, KeyEvent::MoveUp);
+        update(&mut a, KeyEvent::MoveUp);
+        update(&mut a, KeyEvent::Char(' '));
+        match a.screen {
+            Screen::Session(ref s) => {
+                assert!(s.selected.contains("s1") && s.selected.contains("s3") && !s.selected.contains("s2"))
+            }
+            _ => panic!(),
+        }
+        // Search "s2" (matches title s2 only): marks stay even for hidden sessions.
+        update(&mut a, KeyEvent::Char('/'));
+        for c in "s2".chars() {
+            update(&mut a, KeyEvent::Char(c));
+        }
+        match a.screen {
+            Screen::Session(ref s) => {
+                assert_eq!(s.selected.len(), 2);
+                assert_eq!(visible_sessions(s).len(), 1);
+            }
+            _ => panic!(),
+        }
+        update(&mut a, KeyEvent::Enter); // finish typing
+        update(&mut a, KeyEvent::Enter); // open categories for the explicitly marked sessions
+        assert_eq!(a.selected_sessions, vec![0, 2]);
+        assert!(matches!(a.screen, Screen::Categories(_)));
+        // Esc returns to the session screen with marks and the search still intact.
+        update(&mut a, KeyEvent::Escape);
+        match a.screen {
+            Screen::Session(ref s) => {
+                assert!(s.selected.contains("s1") && s.selected.contains("s3"));
+                assert_eq!(s.query, "s2");
+            }
+            _ => panic!(),
+        }
+    }
+
+    #[test]
+    fn session_space_toggles_off_and_ignores_empty_filter() {
+        let mut a = app();
+        a.screen = Screen::Session(SessionScreen {
+            sessions: vec![mk_session("s1", Some("/p1"))],
+            show_subs: false,
+            query: String::new(),
+            typing: None,
+            input_buf: String::new(),
+            cursor: 0,
+            selected: HashSet::new(),
+        });
+        update(&mut a, KeyEvent::Char(' '));
+        match a.screen {
+            Screen::Session(ref s) => assert!(s.selected.contains("s1")),
+            _ => panic!(),
+        }
+        update(&mut a, KeyEvent::Char(' '));
+        match a.screen {
+            Screen::Session(ref s) => assert!(s.selected.is_empty()),
+            _ => panic!(),
+        }
+        // No visible sessions: Space and Enter are no-ops, the screen does not change.
+        if let Screen::Session(s) = &mut a.screen {
+            s.query = "nomatch".into();
+        }
+        update(&mut a, KeyEvent::Char(' '));
+        assert!(matches!(update(&mut a, KeyEvent::Enter), Action::None));
+        match a.screen {
+            Screen::Session(ref s) => assert!(s.selected.is_empty()),
+            _ => panic!(),
+        }
+    }
+
+    #[test]
+    fn session_workspace_override_keeps_project_enabled_without_cwd() {
+        let mut a = app();
+        a.workspace_override = Some(PathBuf::from("/override"));
+        a.screen = Screen::Session(SessionScreen {
+            sessions: vec![mk_session("s1", None), mk_session("s2", None)],
+            show_subs: false,
+            query: String::new(),
+            typing: None,
+            input_buf: String::new(),
+            cursor: 0,
+            selected: HashSet::new(),
+        });
+        update(&mut a, KeyEvent::Char('a'));
+        update(&mut a, KeyEvent::Enter);
+        assert_eq!(a.selected_sessions, vec![0, 1]);
+        match a.screen {
+            Screen::Categories(ref c) => assert!(c.project && !c.project_forced_off),
+            _ => panic!(),
+        }
+    }
+
+    #[test]
     fn preview_toggle_semantics() {
         let report = ScanReport {
             version: 1,

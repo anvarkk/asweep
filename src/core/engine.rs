@@ -1409,6 +1409,141 @@ mod tests {
     }
 
     #[test]
+    fn merge_reports_unions_duplicate_obvious_evidence_and_metadata() {
+        fn cand(id: &str, size: u64, source: Source, reason: &str, mentioned: bool, in_window: bool) -> Candidate {
+            let mut ev = dummy_ev();
+            ev.sources = vec![source];
+            ev.trace_referenced = source == Source::Trace;
+            ev.mentioned_in_final = mentioned;
+            ev.in_window = in_window;
+            Candidate::File(FileCandidate {
+                id: id.into(),
+                kind: CandidateKind::File,
+                category: Scope::Project,
+                confidence: Confidence::Obvious,
+                selected_by_default: true,
+                path: PathBuf::from("/p/dup.log"),
+                display_path: "dup.log".into(),
+                size_bytes: size,
+                mtime_ms: 0,
+                evidence: ev,
+                reasons: vec![reason.into()],
+                dir_snapshot: None,
+            })
+        }
+        let report = |session: &str, c: Candidate| ScanReport {
+            version: 1,
+            scan_id: "shadowed".into(),
+            harness_id: "h".into(),
+            session_id: Some(session.into()),
+            session_ids: vec![session.into()],
+            workspace_root: Some(PathBuf::from("/p")),
+            categories: vec![Category::Project],
+            mode: ScanMode::PostHoc,
+            window: None,
+            candidates: vec![c],
+            protected_work: vec![ProtectedWorkItem {
+                kind: ProtectedKind::TrackedModified,
+                path: PathBuf::from("/p/keep.txt"),
+                note: None,
+            }],
+            notes: vec!["note".into()],
+            warnings: vec!["warn".into()],
+            stats: ScanStats { obvious: 1, review: 0, processes: 0, bytes: 5 },
+            created_at: String::new(),
+        };
+        let r1 = report("s1", cand("dup", 5, Source::Trace, "r1", false, true));
+        let mut r2 = report("s2", cand("dup", 5, Source::CommandRef, "r2", true, false));
+        r2.protected_work[0].note = Some("detail".into());
+        let merged =
+            merge_reports("h", "scan_union", vec!["s1".into(), "s2".into()], vec![Category::Project], vec![r1, r2]);
+        assert_eq!(merged.workspace_root, Some(PathBuf::from("/p")));
+        assert_eq!(merged.session_id, None);
+        assert_eq!(merged.session_ids, vec!["s1".to_string(), "s2".to_string()]);
+        assert_eq!(merged.protected_work.len(), 1);
+        assert_eq!(merged.notes, vec!["note".to_string()]);
+        assert_eq!(merged.warnings, vec!["warn".to_string()]);
+        assert_eq!(merged.candidates.len(), 1);
+        match &merged.candidates[0] {
+            Candidate::File(f) => {
+                assert_eq!(f.confidence, Confidence::Obvious);
+                assert_eq!(f.reasons, vec!["r1".to_string(), "r2".to_string()]);
+                assert_eq!(f.evidence.sources, vec![Source::Trace, Source::CommandRef]);
+                assert!(f.evidence.mentioned_in_final);
+                assert!(f.evidence.in_window);
+                assert!(f.evidence.trace_referenced);
+            }
+            other => panic!("unexpected candidate: {other:?}"),
+        }
+        assert_eq!(merged.stats.obvious, 1);
+        assert_eq!(merged.stats.bytes, 5);
+    }
+
+    #[test]
+    fn merge_reports_dedups_processes_and_clears_differing_workspace_root() {
+        fn process(reason: &str) -> Candidate {
+            Candidate::Process(ProcessCandidate {
+                id: "proc:42:1000".into(),
+                kind: CandidateKind::Process,
+                confidence: Confidence::Review,
+                selected_by_default: false,
+                pid: 42,
+                start_time_ms: 1000,
+                name: "node".into(),
+                cmdline: "node server.js".into(),
+                cwd: None,
+                reasons: vec![reason.into()],
+            })
+        }
+        let report = |session: &str, root: &str, c: Candidate| ScanReport {
+            version: 1,
+            scan_id: "shadowed".into(),
+            harness_id: "h".into(),
+            session_id: Some(session.into()),
+            session_ids: vec![session.into()],
+            workspace_root: Some(PathBuf::from(root)),
+            categories: vec![Category::Project, Category::Processes],
+            mode: ScanMode::PostHoc,
+            window: None,
+            candidates: vec![c],
+            protected_work: vec![],
+            notes: vec![],
+            warnings: vec![],
+            stats: ScanStats { obvious: 0, review: 0, processes: 0, bytes: 0 },
+            created_at: String::new(),
+        };
+        let merged = merge_reports(
+            "h",
+            "scan_proc",
+            vec!["s1".into(), "s2".into()],
+            vec![Category::Project, Category::Processes],
+            vec![report("s1", "/proj1", process("p1")), report("s2", "/proj2", process("p2"))],
+        );
+        assert_eq!(merged.workspace_root, None);
+        assert_eq!(merged.candidates.len(), 1);
+        match &merged.candidates[0] {
+            Candidate::Process(p) => {
+                assert_eq!(p.reasons, vec!["p1".to_string(), "p2".to_string()]);
+                assert_eq!(p.confidence, Confidence::Review);
+            }
+            other => panic!("unexpected candidate: {other:?}"),
+        }
+        assert_eq!(merged.stats.processes, 1);
+        assert_eq!(merged.stats.review, 1);
+    }
+
+    #[test]
+    fn run_scan_records_session_ids_for_single_session() {
+        let base = tempfile::tempdir().unwrap();
+        let ctx = engine_ctx(base.path());
+        let mut req = scan_req(base.path(), vec![], None, None, None);
+        req.session_id = Some("ses_one".into());
+        let report = run_scan(&ctx, &req, &Config::default()).unwrap();
+        assert_eq!(report.session_id.as_deref(), Some("ses_one"));
+        assert_eq!(report.session_ids, vec!["ses_one".to_string()]);
+    }
+
+    #[test]
     fn baseline_only_without_after_snapshot_skips_temp_and_home() {
         let base = tempfile::tempdir().unwrap();
         let home = base.path();

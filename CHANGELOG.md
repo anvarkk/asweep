@@ -14,6 +14,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--session` selectors (comma-separated or repeated flag). Reports from all selected sessions
   of a harness are merged into one `ScanReport` (`session_ids`) and `clean --yes` / the TUI
   preview applies them in a single quarantine transaction.
+- Tests for multi-selection and TUI rendering: `TestBackend` render tests for the session
+  screen (marks, cursor, selected counter, search title), forced-off `project` explanation and
+  preview; reducer edge cases (marks persist across search, selection follows list order,
+  workspace override); merged-report tests (evidence/reason union, process dedup, differing
+  workspace roots); CLI tests for duplicate selectors, a shared file written by two sessions,
+  and an unknown selector in a multi-selector list.
 
 ## [0.2.0] - 2026-12-18
 

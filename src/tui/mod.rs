@@ -880,3 +880,144 @@ fn truncate(s: &str, max: usize) -> String {
         format!("{cut}…")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use ratatui::backend::TestBackend;
+
+    use super::*;
+
+    fn render_lines(app: &App, ui: &Ui, width: u16, height: u16) -> Vec<String> {
+        let backend = TestBackend::new(width, height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, app, ui)).unwrap();
+        let buf = terminal.backend().buffer();
+        (0..buf.area.height)
+            .map(|y| {
+                (0..buf.area.width)
+                    .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                    .collect::<String>()
+                    .trim_end()
+                    .to_string()
+            })
+            .collect()
+    }
+
+    fn session(id: &str, title: &str, cwd: Option<&str>) -> SessionSummary {
+        SessionSummary {
+            harness_id: "h".into(),
+            session_id: id.into(),
+            title: Some(title.into()),
+            cwd: cwd.map(std::path::PathBuf::from),
+            created_at_ms: 0,
+            updated_at_ms: 1_700_000_000_000,
+            storage_ref: String::new(),
+            parent_session_id: None,
+            message_count: Some(2),
+            archived: false,
+        }
+    }
+
+    fn session_app(sessions: Vec<SessionSummary>, selected: &[&str], query: &str, cursor: usize) -> App {
+        let mut app = App::harness_list(Vec::new());
+        app.screen = Screen::Session(SessionScreen {
+            sessions,
+            show_subs: false,
+            query: query.into(),
+            typing: None,
+            input_buf: String::new(),
+            cursor,
+            selected: selected.iter().map(|s| s.to_string()).collect::<HashSet<_>>(),
+        });
+        app
+    }
+
+    #[test]
+    fn render_session_screen_shows_marks_cursor_and_selected_counter() {
+        let ui = Ui { ascii: true, color: false };
+        let app = session_app(
+            vec![
+                session("s1", "title s1", Some("/p1")),
+                session("s2", "title s2", Some("/p2")),
+                session("s3", "title s3", None),
+            ],
+            &["s1", "s2"],
+            "",
+            1,
+        );
+        let lines = render_lines(&app, &ui, 180, 12);
+        let all = lines.join("\n");
+        assert!(all.contains("выбрано 2"), "{all}");
+        let row1 = lines.iter().find(|l| l.contains("title s1")).expect("row s1");
+        let row2 = lines.iter().find(|l| l.contains("title s2")).expect("row s2");
+        let row3 = lines.iter().find(|l| l.contains("title s3")).expect("row s3");
+        assert!(row1.contains("[x]"), "{row1}");
+        assert!(row2.contains("[x]"), "{row2}");
+        assert!(row3.contains("[ ]"), "{row3}");
+        assert!(row2.contains('>'), "cursor row must be highlighted: {row2}");
+        assert!(!row1.contains('>'), "non-cursor row must not be highlighted: {row1}");
+    }
+
+    #[test]
+    fn render_session_screen_search_title_keeps_selected_counter() {
+        let ui = Ui { ascii: true, color: false };
+        let app = session_app(
+            vec![session("s1", "title alpha", Some("/p1")), session("s2", "title beta", Some("/p2"))],
+            &["s1"],
+            "beta",
+            0,
+        );
+        let all = render_lines(&app, &ui, 180, 12).join("\n");
+        assert!(all.contains("поиск «beta», выбрано 1"), "{all}");
+        assert!(all.contains("title beta"), "{all}");
+        assert!(!all.contains("title alpha"), "filtered-out row rendered: {all}");
+    }
+
+    #[test]
+    fn render_categories_explains_forced_off_project() {
+        let ui = Ui { ascii: true, color: false };
+        let mut app = App::harness_list(Vec::new());
+        app.screen = Screen::Categories(CategoriesScreen {
+            project: false,
+            project_forced_off: true,
+            temp: true,
+            home: false,
+            processes: true,
+            cursor: 0,
+        });
+        let all = render_lines(&app, &ui, 140, 10).join("\n");
+        assert!(all.contains("[ ] project"), "{all}");
+        assert!(all.contains("[x] temp"), "{all}");
+        assert!(all.contains("у выбранных сессий нет cwd"), "{all}");
+    }
+
+    #[test]
+    fn render_preview_marks_selected_and_review_candidates() {
+        let ui = Ui { ascii: true, color: false };
+        let row = |toggleable: bool, selected: bool, label: &str, details: &[&str]| state::PreviewRow {
+            toggleable,
+            selected,
+            details_open: false,
+            label: label.into(),
+            detail_lines: details.iter().map(|s| s.to_string()).collect(),
+            candidate: None,
+        };
+        let mut app = App::harness_list(Vec::new());
+        app.screen = Screen::Preview(PreviewScreen {
+            rows: vec![
+                row(false, false, "Очевидный мусор (1) — будет перемещено в корзину", &[]),
+                row(true, true, "debug.log  (1.0 КБ)", &["/p/debug.log"]),
+                row(false, false, "На усмотрение (1) — не выбрано", &[]),
+                row(true, false, "notes.txt  (2.0 КБ)", &["/p/notes.txt"]),
+            ],
+            cursor: 1,
+            confirming: false,
+        });
+        let all = render_lines(&app, &ui, 140, 14).join("\n");
+        assert!(all.contains("[x] debug.log"), "{all}");
+        assert!(all.contains("[ ] notes.txt"), "{all}");
+        assert!(all.contains("/p/debug.log"), "selected row details missing: {all}");
+    }
+}
