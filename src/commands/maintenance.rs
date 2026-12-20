@@ -153,11 +153,26 @@ pub fn purge(ctx: &Context, older_than: Option<&str>, txn: Option<&str>, yes: bo
     Ok(0)
 }
 
-pub fn doctor(ctx: &Context, json: bool) -> Result<i32> {
-    ctx.emit_warnings();
-    let mut checks: Vec<serde_json::Value> = Vec::new();
+/// One doctor check result (§8.1); shared by the CLI and the desktop GUI.
+#[derive(Debug, Clone)]
+pub struct DoctorCheck {
+    pub name: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
+/// Doctor report: plain checks plus raw adapter statuses for the JSON envelope (§8.1).
+#[derive(Debug)]
+pub struct DoctorReport {
+    pub checks: Vec<DoctorCheck>,
+    pub adapters: Vec<crate::adapters::AdapterStatus>,
+}
+
+/// Run every doctor check without printing anything — reusable by GUI frontends.
+pub fn run_doctor(ctx: &Context) -> DoctorReport {
+    let mut checks: Vec<DoctorCheck> = Vec::new();
     let mut push = |name: &str, ok: bool, detail: String| {
-        checks.push(serde_json::json!({ "name": name, "ok": ok, "detail": detail }));
+        checks.push(DoctorCheck { name: name.to_string(), ok, detail });
     };
 
     // Version / OS.
@@ -196,7 +211,7 @@ pub fn doctor(ctx: &Context, json: bool) -> Result<i32> {
         );
     }
 
-    // git availability.
+    // git availability (kept after adapters so ordering matches the CLI output).
     let git_ok = git::git_available();
     push(
         "git",
@@ -229,20 +244,66 @@ pub fn doctor(ctx: &Context, json: bool) -> Result<i32> {
     };
     push("journal", bad == 0, format!("{count} записей, битых: {bad}"));
 
+    DoctorReport { checks, adapters: statuses }
+}
+
+pub fn doctor(ctx: &Context, json: bool) -> Result<i32> {
+    ctx.emit_warnings();
+    let report = run_doctor(ctx);
+
     if json {
-        let data = serde_json::json!({ "checks": checks, "adapters": statuses });
+        let data = serde_json::json!({
+            "checks": report.checks.iter().map(|c| serde_json::json!({
+                "name": c.name, "ok": c.ok, "detail": c.detail,
+            })).collect::<Vec<_>>(),
+            "adapters": report.adapters,
+        });
         print_json(&ok_envelope("doctor", data, &ctx.warnings));
         return Ok(0);
     }
 
-    for c in &checks {
-        let ok = c["ok"].as_bool().unwrap_or(false);
-        println!(
-            "[{}] {} — {}",
-            if ok { "ok" } else { "!!" },
-            c["name"].as_str().unwrap_or("?"),
-            c["detail"].as_str().unwrap_or("")
-        );
+    for c in &report.checks {
+        println!("[{}] {} — {}", if c.ok { "ok" } else { "!!" }, c.name, c.detail);
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::AdapterContext;
+    use crate::config::Config;
+    use crate::core::engine::EngineContext;
+    use crate::paths::AppPaths;
+
+    fn test_context(dir: &Path) -> Context {
+        let paths = AppPaths { home_dir: dir.join("home"), data_dir: dir.join("data"), config_dir: dir.join("config") };
+        paths.ensure().expect("ensure paths");
+        let engine_ctx = EngineContext::from_paths(&paths, &[]);
+        let adapter_ctx = AdapterContext::new(paths.home_dir.clone(), paths.data_dir.clone(), paths.config_dir.clone());
+        Context { paths, config: Config::default(), warnings: Vec::new(), engine_ctx, adapter_ctx }
+    }
+
+    #[test]
+    fn doctor_report_contains_core_checks_and_is_consistent() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let ctx = test_context(tmp.path());
+        let report = run_doctor(&ctx);
+
+        let names: Vec<&str> = report.checks.iter().map(|c| c.name.as_str()).collect();
+        for expected in
+            ["version", "dataDir", "configDir", "quarantineDir", "journalDir", "git", "quarantine", "journal"]
+        {
+            assert!(names.contains(&expected), "missing check {expected}: {names:?}");
+        }
+        // Fresh temp dirs are writable and the journal is empty.
+        for c in report
+            .checks
+            .iter()
+            .filter(|c| matches!(c.name.as_str(), "dataDir" | "journalDir" | "quarantine" | "journal"))
+        {
+            assert!(c.ok, "check {} failed: {}", c.name, c.detail);
+        }
+        assert!(report.checks.iter().any(|c| c.name == "journal" && c.detail.starts_with('0')));
+    }
 }

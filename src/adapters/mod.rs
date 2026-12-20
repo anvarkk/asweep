@@ -30,6 +30,7 @@ impl Platform {
 }
 
 /// Everything an adapter needs; roots are injected and overridable in tests (§9.1).
+#[derive(Clone)]
 pub struct AdapterContext {
     pub home_dir: PathBuf,
     pub temp_dirs: Vec<PathBuf>,

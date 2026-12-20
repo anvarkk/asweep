@@ -14,6 +14,7 @@ use crate::error::Result;
 use crate::model::*;
 
 /// What to apply in one transaction (§8.2).
+#[derive(Clone)]
 pub struct ApplyPlan {
     pub harness_id: String,
     pub session_ids: Vec<String>,

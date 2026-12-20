@@ -51,6 +51,7 @@ TUI-скан ничего не меняет до подтверждения в �
 
 ```sh
 cargo build --release          # target/release/asweep.exe (+ agentsweep.exe — тот же бинарник)
+cargo build --release --features desktop --bin asweep-desktop   # опциональное GUI (eframe/egui)
 cargo test                     # юнит-, контрактные и интеграционные тесты (все в temp-каталогах)
 cargo test --all-targets       # + сборка/проверка examples
 cargo build --release --example asweep-adapter-fsnotes   # пример внешнего адаптера
@@ -60,11 +61,29 @@ cargo build --release --example asweep-adapter-fsnotes   # пример внеш
 GNU-тулчейне (`stable-x86_64-pc-windows-gnu`) для `getrandom` нужен `dlltool.exe` в `PATH`
 (например, из `C:\mingw64\bin`).
 
+## Desktop GUI (опционально)
+
+Нативное окно на `eframe/egui` собирается отдельной фичей `desktop`; обычная CLI-сборка
+его не компилирует:
+
+```sh
+cargo build --release --features desktop --bin asweep-desktop
+./target/release/asweep-desktop          # Windows: .\target\release\asweep-desktop.exe
+```
+
+В окне доступны те же шаги, что и в TUI: выбор харнесса, поиск и мультивыбор сессий
+(включая сабсессии), рабочая область, категории, скан в фоновом потоке с отменой,
+предпросмотр с подтверждением, итог, история очисток, восстановление, purge и Doctor.
+GUI использует тот же редьюсер состояний и `asweep_lib`; правила read-only и безопасности
+для хранилищ харнессов не меняются. В release-сборке на Windows консольное окно не
+открывается.
+
 ## Быстрый старт
 
 ```sh
 asweep doctor                              # проверка окружения: папки, права, адаптеры, git
 asweep                                     # интерактивный TUI: харнесс → сессия → категории → скан
+asweep-desktop                             # то же в отдельном окне (после сборки с --features desktop)
 asweep list --harness opencode             # список сессий OpenCode (read-only)
 asweep scan --harness opencode --session last          # постфактум-скан последней сессии
 asweep scan --harness opencode --session ses_a,ses_b   # скан нескольких сессий одним отчётом

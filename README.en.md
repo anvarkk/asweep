@@ -50,6 +50,7 @@ Requires Rust stable (≥ 1.85; `rust-toolchain.toml` pins the channel).
 
 ```sh
 cargo build --release          # target/release/asweep(.exe) (+ agentsweep — same tool)
+cargo build --release --features desktop --bin asweep-desktop   # optional GUI (eframe/egui)
 cargo test                     # unit, CLI and integration tests (all inside temp directories)
 cargo test --all-targets       # also builds/checks the examples
 cargo build --release --example asweep-adapter-fsnotes   # external adapter example
@@ -58,11 +59,28 @@ cargo build --release --example asweep-adapter-fsnotes   # external adapter exam
 On Windows the MSVC toolchain (`stable-x86_64-pc-windows-msvc`) is recommended. With the GNU
 toolchain `dlltool.exe` (e.g. from `C:\mingw64\bin`) must be in `PATH` for `getrandom` to build.
 
+## Desktop GUI (optional)
+
+A native `eframe/egui` window, built behind the `desktop` Cargo feature; plain CLI builds
+do not compile it:
+
+```sh
+cargo build --release --features desktop --bin asweep-desktop
+./target/release/asweep-desktop          # Windows: .\target\release\asweep-desktop.exe
+```
+
+The window covers the same flow as the TUI: harness selection, session search and
+multi-selection (including sub-sessions), workspace override, categories, background scan
+with cancel, preview with confirmation, result, cleaning history, restore, purge and Doctor.
+It reuses the TUI state reducer and `asweep_lib`, so the read-only and safety rules for
+harness storage are unchanged. On Windows the release build opens without a console window.
+
 ## Quick start
 
 ```sh
 asweep doctor                              # check environment: folders, permissions, adapters, git
 asweep                                     # interactive TUI: harness → session → categories → scan
+asweep-desktop                             # same flow in a native window (built with --features desktop)
 asweep list --harness opencode             # list OpenCode sessions (read-only)
 asweep scan --harness opencode --session last          # post-hoc scan of the last session
 asweep scan --harness opencode --session ses_a,ses_b   # scan several sessions as one report

@@ -8,7 +8,7 @@ use crate::error::{AsweepError, Result};
 use crate::paths::AppPaths;
 
 mod listcmd;
-mod maintenance;
+pub mod maintenance;
 mod runcmd;
 mod scancmd;
 

@@ -9,6 +9,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Optional desktop GUI (`asweep-desktop`, feature `desktop`)**: native `eframe/egui` window
+  over `asweep_lib` and the TUI state reducer — harness list, session search/multi-select with
+  correct cursor mapping under filters, sub-sessions, workspace override, categories, worker
+  scan with cancel, preview/confirm, result, history, restore, purge and Doctor (refreshable,
+  with fallback when a worker exits unexpectedly). Logs/scans are persisted; Windows release
+  builds use the GUI subsystem (no console). CLI builds remain free of eframe dependencies.
+  Tests cover pure GUI helpers; build with `--features desktop`.
+- **Harness aliases** in `--harness`: `bionic`, `lmstudio`, `lm studio` → `lm-studio`, `agy` →
+  `antigravity`, `dsh` → `deepseek-harness`, `claude` → `claude-code`.
 - **LM Studio Bionic adapter (`lm-studio`)**: discovers the LM Studio home via `LMSTUDIO_HOME`,
   `~/.lmstudio-home-pointer`, `~/.cache/lm-studio` or `~/.lmstudio`; reads per-project
   `apps/bionic/projects/*/.internal/ng-sessions.sqlite` strictly read-only. Sessions are rebuilt
