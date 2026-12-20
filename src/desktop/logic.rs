@@ -95,13 +95,67 @@ pub fn status_word(s: asweep_lib::model::transaction::ItemStatus) -> &'static st
     }
 }
 
-/// Truncate to at most `max` chars with an ellipsis (TUI `truncate`). Pure.
-pub fn truncate(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        return s.to_string();
+/// `YYYY-MM-DD HH:MM` from an RFC 3339 timestamp for compact table cells. Pure.
+pub fn short_time(ts: &str) -> String {
+    let mut out: String = ts.chars().take(16).collect();
+    if let Some(i) = out.find('T') {
+        out.replace_range(i..=i, " ");
     }
-    let cut: String = s.chars().take(max.saturating_sub(1)).collect();
-    format!("{cut}…")
+    out
+}
+
+/// Human-readable byte size with Russian decimal comma ("1,5 МБ"). Pure.
+pub fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    let text = if bytes < 1024 {
+        format!("{bytes} Б")
+    } else if b < MB {
+        format!("{:.1} КБ", b / KB)
+    } else if b < GB {
+        format!("{:.1} МБ", b / MB)
+    } else {
+        format!("{:.2} ГБ", b / GB)
+    };
+    text.replace('.', ",")
+}
+
+/// Russian plural form for a count: 1 сессия, 2 сессии, 5 сессий. Pure.
+pub fn plural_ru(n: usize, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
+    let n100 = n % 100;
+    let n10 = n % 10;
+    if n10 == 1 && n100 != 11 {
+        one
+    } else if (2..=4).contains(&n10) && !(12..=14).contains(&n100) {
+        few
+    } else {
+        many
+    }
+}
+
+/// Russian confidence label for preview rows. Pure.
+pub fn confidence_word(confidence: asweep_lib::model::Confidence) -> &'static str {
+    match confidence {
+        asweep_lib::model::Confidence::Obvious => "точно мусор",
+        asweep_lib::model::Confidence::Review => "на усмотрение",
+    }
+}
+
+/// Russian status label for a history row (`HistoryRow.status`). Pure.
+pub fn history_status_word(status: &str) -> String {
+    match status {
+        "ok" => "в корзине".to_string(),
+        "restored" => "восстановлена".to_string(),
+        "purged" => "удалена".to_string(),
+        _ => status.to_string(),
+    }
+}
+
+/// Strip the TUI section decoration (`── title ──`) from a preview section row. Pure.
+pub fn preview_section_title(label: &str) -> String {
+    label.trim_matches(|c: char| c == '─' || c == '-' || c == ' ' || c == '—').trim().to_string()
 }
 
 #[cfg(test)]
@@ -187,11 +241,29 @@ mod tests {
     }
 
     #[test]
-    fn status_words_and_truncate() {
+    fn status_words() {
         use asweep_lib::model::transaction::ItemStatus::*;
         assert_eq!(status_word(Quarantined), "в корзине");
-        assert_eq!(truncate("abcd", 4), "abcd");
-        assert_eq!(truncate("abcde", 3), "ab…");
+    }
+
+    #[test]
+    fn display_helpers_format_and_pluralize() {
+        assert_eq!(short_time("2026-12-20T13:02:40Z"), "2026-12-20 13:02");
+        assert_eq!(format_bytes(512), "512 Б");
+        assert_eq!(format_bytes(1536), "1,5 КБ");
+        assert_eq!(format_bytes(5 * 1024 * 1024), "5,0 МБ");
+        assert_eq!(plural_ru(1, "сессия", "сессии", "сессий"), "сессия");
+        assert_eq!(plural_ru(2, "сессия", "сессии", "сессий"), "сессии");
+        assert_eq!(plural_ru(5, "сессия", "сессии", "сессий"), "сессий");
+        assert_eq!(plural_ru(11, "сессия", "сессии", "сессий"), "сессий");
+        assert_eq!(plural_ru(21, "сессия", "сессии", "сессий"), "сессия");
+        assert_eq!(plural_ru(24, "сессия", "сессии", "сессий"), "сессии");
+        assert_eq!(confidence_word(asweep_lib::model::Confidence::Obvious), "точно мусор");
+        assert_eq!(confidence_word(asweep_lib::model::Confidence::Review), "на усмотрение");
+        assert_eq!(history_status_word("ok"), "в корзине");
+        assert_eq!(history_status_word("restored"), "восстановлена");
+        assert_eq!(history_status_word("purged"), "удалена");
+        assert_eq!(preview_section_title("── Очевидный мусор ──"), "Очевидный мусор");
     }
 
     #[test]

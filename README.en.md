@@ -75,6 +75,11 @@ with cancel, preview with confirmation, result, cleaning history, restore, purge
 It reuses the TUI state reducer and `asweep_lib`, so the read-only and safety rules for
 harness storage are unchanged. On Windows the release build opens without a console window.
 
+The visual language is a quiet graphite "night workshop" with a single amber accent; IBM Plex
+Sans/Mono fonts are embedded in the binary (SIL OFL 1.1, `src/desktop/fonts/OFL.txt`). Keys:
+`↑`/`↓`, `Enter`, `Space`, `Esc`, `y`/`n` behave as in the TUI, `Ctrl+F` focuses session search;
+a row click moves the cursor, a checkbox toggles the mark, and double-click acts as `Enter`.
+
 ## Quick start
 
 ```sh

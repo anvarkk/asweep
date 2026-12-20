@@ -16,6 +16,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with fallback when a worker exits unexpectedly). Logs/scans are persisted; Windows release
   builds use the GUI subsystem (no console). CLI builds remain free of eframe dependencies.
   Tests cover pure GUI helpers; build with `--features desktop`.
+- **Desktop GUI redesign ("night workshop")**: dark graphite palette with a single warm amber
+  accent, bundled IBM Plex Sans (Regular/Medium) and IBM Plex Mono under SIL OFL 1.1
+  (`src/desktop/fonts/`), flat layout with a 248px sidebar of workflow steps, status bar
+  with progress dot/version, and a per-screen action footer. Painter-drawn buttons, checkboxes,
+  keycap hints and the flat three-stroke sweep mark; history rows show transaction, status,
+  time, harness, item count and size; result shows four stat cards and a copyable restore
+  command; Doctor is restyled. Keyboard: arrows/Enter/Space/Esc/y/n routed through the reducer
+  when no text field has focus, `Ctrl+F` focuses session search; row clicks move the cursor,
+  checkboxes toggle, double-click acts as Enter. Pure formatting/pluralization helpers are
+  covered by tests.
 - **Harness aliases** in `--harness`: `bionic`, `lmstudio`, `lm studio` → `lm-studio`, `agy` →
   `antigravity`, `dsh` → `deepseek-harness`, `claude` → `claude-code`.
 - **LM Studio Bionic adapter (`lm-studio`)**: discovers the LM Studio home via `LMSTUDIO_HOME`,
