@@ -36,7 +36,7 @@ desktop = ["dep:eframe"]
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.29"
 crossterm = "0.28"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 ruzstd = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
