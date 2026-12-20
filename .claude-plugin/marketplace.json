@@ -1,0 +1,18 @@
+{
+  "name": "anvarkk-asweep",
+  "owner": {
+    "name": "anvarkk"
+  },
+  "metadata": {
+    "description": "Clean up files, folders and processes left behind by AI coding agent sessions, reversibly, with asweep.",
+    "version": "0.3.0"
+  },
+  "plugins": [
+    {
+      "name": "asweep",
+      "source": "./",
+      "description": "Scan agent sessions read-only, preview candidates, quarantine confirmed leftovers, restore by transaction id.",
+      "category": "Productivity"
+    }
+  ]
+}

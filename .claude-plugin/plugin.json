@@ -1,0 +1,22 @@
+{
+  "name": "asweep",
+  "version": "0.3.0",
+  "description": "Find and quarantine leftover files, folders and background processes from AI coding agent sessions (OpenCode, Claude Code, Codex, DeepSeek Harness, Kimi, Antigravity, LM Studio Bionic). Read-only scan, reversible quarantine, explicit confirmation before applying.",
+  "author": {
+    "name": "anvarkk",
+    "url": "https://github.com/anvarkk"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/anvarkk/asweep",
+  "repository": "https://github.com/anvarkk/asweep",
+  "keywords": [
+    "cleanup",
+    "agents",
+    "claude-code",
+    "codex",
+    "opencode",
+    "quarantine",
+    "tui",
+    "rust"
+  ]
+}

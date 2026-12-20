@@ -1,0 +1,39 @@
+{
+  "name": "asweep",
+  "version": "0.3.0",
+  "description": "Clean up files, folders and processes left behind by AI coding agent sessions (OpenCode, Claude Code, Codex, DeepSeek Harness, Kimi, Antigravity, LM Studio Bionic) with asweep. Read-only scan first, reversible quarantine, explicit confirmation before applying.",
+  "author": {
+    "name": "anvarkk",
+    "url": "https://github.com/anvarkk"
+  },
+  "homepage": "https://github.com/anvarkk/asweep",
+  "repository": "https://github.com/anvarkk/asweep",
+  "license": "MIT",
+  "keywords": [
+    "cleanup",
+    "agents",
+    "claude-code",
+    "codex",
+    "opencode",
+    "quarantine",
+    "tui",
+    "rust"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "asweep",
+    "shortDescription": "Clean up after AI coding sessions, reversibly",
+    "longDescription": "asweep finds files, folders and background processes left behind by AI coding agent sessions and moves confirmed candidates into an undoable quarantine. Use it at the end of a task to see what the session created outside version control and remove it safely. Supports OpenCode, Claude Code, Codex, DeepSeek Harness, Kimi, Antigravity and LM Studio Bionic.",
+    "developerName": "anvarkk",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://github.com/anvarkk/asweep",
+    "supportURL": "https://github.com/anvarkk/asweep/issues",
+    "defaultPrompt": [
+      "Use asweep to clean up the temp files this session left behind",
+      "Scan this session for leftover junk and show me what would be removed"
+    ],
+    "brandColor": "#141415",
+    "logo": "./assets/icon.png"
+  }
+}
