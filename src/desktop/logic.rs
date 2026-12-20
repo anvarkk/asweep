@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use asweep_lib::adapters::AdapterStatus;
 use asweep_lib::model::{Category, SessionSummary};
-use asweep_lib::tui::state::{App, HarnessItem, Screen};
+use asweep_lib::tui::state::{App, HarnessItem, PreviewRow, Screen};
 
 /// Map adapter probe statuses to harness rows (screen 1). Pure.
 pub fn harness_items(statuses: &[AdapterStatus]) -> Vec<HarnessItem> {
@@ -153,6 +153,20 @@ pub fn history_status_word(status: &str) -> String {
     }
 }
 
+/// Toggle every toggleable preview row: select all, or clear all when everything is already
+/// marked. Section headers and protected entries are untouched. Returns `true` when rows are
+/// now selected. Pure.
+pub fn toggle_all_preview(rows: &mut [PreviewRow]) -> bool {
+    if !rows.iter().any(|r| r.toggleable) {
+        return false;
+    }
+    let all_marked = rows.iter().filter(|r| r.toggleable).all(|r| r.selected);
+    for row in rows.iter_mut().filter(|r| r.toggleable) {
+        row.selected = !all_marked;
+    }
+    !all_marked
+}
+
 /// Strip the TUI section decoration (`── title ──`) from a preview section row. Pure.
 pub fn preview_section_title(label: &str) -> String {
     label.trim_matches(|c: char| c == '─' || c == '-' || c == ' ' || c == '—').trim().to_string()
@@ -264,6 +278,29 @@ mod tests {
         assert_eq!(history_status_word("restored"), "восстановлена");
         assert_eq!(history_status_word("purged"), "удалена");
         assert_eq!(preview_section_title("── Очевидный мусор ──"), "Очевидный мусор");
+    }
+
+    #[test]
+    fn toggle_all_preview_marks_and_clears_only_toggleable_rows() {
+        let row = |toggleable: bool, selected: bool| PreviewRow {
+            toggleable,
+            selected,
+            details_open: false,
+            label: String::new(),
+            detail_lines: Vec::new(),
+            candidate: None,
+        };
+        let mut rows = vec![row(false, false), row(true, false), row(false, false), row(true, false)];
+        assert!(toggle_all_preview(&mut rows));
+        let marked: Vec<bool> = rows.iter().map(|r| r.selected).collect();
+        assert_eq!(marked, vec![false, true, false, true]);
+        assert!(!toggle_all_preview(&mut rows));
+        let cleared: Vec<bool> = rows.iter().map(|r| r.selected).collect();
+        assert_eq!(cleared, vec![false, false, false, false]);
+
+        let mut no_rows = vec![row(false, false)];
+        assert!(!toggle_all_preview(&mut no_rows));
+        assert!(!no_rows[0].selected);
     }
 
     #[test]

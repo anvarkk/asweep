@@ -27,7 +27,7 @@ use eframe::egui::{
 
 use crate::logic::{
     build_scan_plan, confidence_word, format_bytes, harness_items, history_status_word, plural_ru,
-    preview_section_title, scan_error, short_time, show_detail, status_word, ScanPlan,
+    preview_section_title, scan_error, short_time, show_detail, status_word, toggle_all_preview, ScanPlan,
 };
 use crate::theme::{self, Btn};
 
@@ -753,6 +753,13 @@ impl DesktopApp {
         }
     }
 
+    /// Toggle all preview candidates (button in the preview header).
+    fn toggle_all_preview_rows(&mut self) {
+        if let Screen::Preview(p) = &mut self.app.screen {
+            toggle_all_preview(&mut p.rows);
+        }
+    }
+
     fn go_history(&mut self) {
         if matches!(self.app.screen, Screen::History(_)) {
             return;
@@ -1408,7 +1415,16 @@ impl DesktopApp {
         } else {
             format!("выбрано {} из {} · {}", marked, total, format_bytes(bytes))
         };
-        header_text(ui, "Предпросмотр", &subtitle);
+        let all_marked = total > 0 && rows.iter().filter(|r| r.toggleable).all(|r| r.selected);
+        let toggle_label = if all_marked { "Снять выбор" } else { "Выбрать все" };
+        ui.horizontal(|ui| {
+            header_text(ui, "Предпросмотр", &subtitle);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if theme::button(ui, toggle_label, Btn::Secondary, total > 0).clicked() {
+                    self.toggle_all_preview_rows();
+                }
+            });
+        });
         header_finish(ui);
 
         let list_h = ui.available_height();

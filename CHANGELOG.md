@@ -22,7 +22,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with progress dot/version, and a per-screen action footer. Painter-drawn buttons, checkboxes,
   keycap hints and the flat three-stroke sweep mark; history rows show transaction, status,
   time, harness, item count and size; result shows four stat cards and a copyable restore
-  command; Doctor is restyled. Keyboard: arrows/Enter/Space/Esc/y/n routed through the reducer
+  command; Doctor is restyled. Preview has a header toggle "Выбрать все" / "Снять выбор" for all
+  candidates (independent of the TUI's per-section `a` key). Keyboard: arrows/Enter/Space/Esc/y/n routed through the reducer
   when no text field has focus, `Ctrl+F` focuses session search; row clicks move the cursor,
   checkboxes toggle, double-click acts as Enter. Pure formatting/pluralization helpers are
   covered by tests.
