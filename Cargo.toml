@@ -45,7 +45,7 @@ ignore = "0.4"
 sysinfo = "0.33"
 thiserror = "2"
 fastrand = "2"
-eframe = { version = "0.31", optional = true }
+eframe = { version = "0.38", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
