@@ -151,9 +151,25 @@ pub fn all_statuses(ctx: &AdapterContext, timeout_ms: u64) -> Vec<AdapterStatus>
 }
 
 /// Resolve an adapter by id (built-in first, then externals). `None` when unknown (§5.2 exit 2).
+/// Canonical built-in adapter id for user-facing aliases (`bionic` → `lm-studio`, `agy` →
+/// `antigravity`, …). Unknown ids (e.g. external sidecars) are returned as-is by callers.
+pub fn canonical_id(id: &str) -> Option<&'static str> {
+    match id.trim().to_ascii_lowercase().as_str() {
+        "opencode" => Some("opencode"),
+        "claude" | "claude-code" => Some("claude-code"),
+        "codex" => Some("codex"),
+        "dsh" | "deepseek-harness" => Some("deepseek-harness"),
+        "kimi" => Some("kimi"),
+        "agy" | "antigravity" => Some("antigravity"),
+        "bionic" | "lm-studio" | "lmstudio" | "lm studio" => Some("lm-studio"),
+        _ => None,
+    }
+}
+
 pub fn resolve(ctx: &AdapterContext, id: &str, timeout_ms: u64) -> Option<Box<dyn HarnessAdapter>> {
+    let builtin_id = canonical_id(id).unwrap_or(id);
     for ad in builtin_adapters() {
-        if ad.id() == id {
+        if ad.id() == builtin_id {
             return Some(ad);
         }
     }
@@ -195,6 +211,15 @@ mod tests {
             ids,
             vec!["opencode", "claude-code", "codex", "deepseek-harness", "kimi", "antigravity", "lm-studio"]
         );
+    }
+
+    #[test]
+    fn canonical_id_maps_aliases() {
+        assert_eq!(canonical_id("bionic"), Some("lm-studio"));
+        assert_eq!(canonical_id("LM Studio"), Some("lm-studio"));
+        assert_eq!(canonical_id("lm-studio"), Some("lm-studio"));
+        assert_eq!(canonical_id("agy"), Some("antigravity"));
+        assert_eq!(canonical_id("custom-sidecar"), None);
     }
 
     #[test]

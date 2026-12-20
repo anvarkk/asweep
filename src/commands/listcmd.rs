@@ -19,6 +19,7 @@ pub fn list(ctx: &Context, harness: Option<&str>, all: bool, json: bool) -> Resu
     ctx.emit_warnings();
     let statuses = registry::all_statuses(&ctx.adapter_ctx, ctx.config.adapters.timeout_ms);
 
+    let harness = harness.map(|h| registry::canonical_id(h).unwrap_or(h));
     let wanted: Vec<String> = match harness {
         Some(id) => vec![id.to_string()],
         None => statuses.iter().filter(|s| s.installed).map(|s| s.id.clone()).collect(),

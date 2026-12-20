@@ -96,7 +96,7 @@ fn resolve_selector(
 /// sessions (§5.2/§5.3). Selectors are comma-separated or repeated; duplicates are collapsed.
 fn prepare(ctx: &Context, harness: Option<&str>, session_sel: &[String], cwd: Option<&Path>) -> Result<Prepared> {
     let harness_id = match harness {
-        Some(id) => id.to_string(),
+        Some(id) => registry::canonical_id(id).unwrap_or(id).to_string(),
         None => {
             return Err(AsweepError::other("укажите --harness <id> (см. `asweep adapters list`)"));
         }

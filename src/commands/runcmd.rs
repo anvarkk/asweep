@@ -29,7 +29,7 @@ fn resolve_harness(harness: Option<&str>, cmd: &[String]) -> Option<String> {
             let exe = Path::new(&cmd[0]).file_name().map(|s| s.to_string_lossy().to_lowercase())?;
             registry::guess_harness_from_exe(&exe).map(str::to_string)
         }
-        other => Some(other.to_string()),
+        other => Some(registry::canonical_id(other).unwrap_or(other).to_string()),
     }
 }
 
