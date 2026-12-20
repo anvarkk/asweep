@@ -106,7 +106,7 @@ fn adapters_list_contains_all_builtin_ids() {
     let v = json_out(&assert);
     assert_eq!(v["ok"], true);
     let ids: Vec<&str> = v["data"]["adapters"].as_array().unwrap().iter().filter_map(|a| a["id"].as_str()).collect();
-    for expected in ["opencode", "claude-code", "codex", "deepseek-harness", "kimi", "antigravity"] {
+    for expected in ["opencode", "claude-code", "codex", "deepseek-harness", "kimi", "antigravity", "lm-studio"] {
         assert!(ids.contains(&expected), "missing adapter {expected} in {ids:?}");
     }
 }

@@ -9,6 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **LM Studio Bionic adapter (`lm-studio`)**: discovers the LM Studio home via `LMSTUDIO_HOME`,
+  `~/.lmstudio-home-pointer`, `~/.cache/lm-studio` or `~/.lmstudio`; reads per-project
+  `apps/bionic/projects/*/.internal/ng-sessions.sqlite` strictly read-only. Sessions are rebuilt
+  by walking `chat_entries.previous_id` from the committed head; sub-sessions are listed with
+  `--all`. File operations come from the `global_checkpoint_log` journal (created/modified/
+  deleted) with tool-call fallback; shell tools become `CommandHint`s. Includes synthetic
+  fixture tests (checkpoint/journal precedence, subagent filtering, home resolution, read-only).
 - Multi-session selection: in the TUI session screen `Space` marks several sessions, `a`
   toggles all visible ones, and `Enter` scans the marked set; `scan`/`clean` accept several
   `--session` selectors (comma-separated or repeated flag). Reports from all selected sessions

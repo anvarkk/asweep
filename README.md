@@ -127,9 +127,11 @@ ASCII-глифы (`[x]`, `[ ]`, `>`). Ctrl+C корректно выходит �
 
 Встроенные: `opencode` (SQLite V2 `session_v2/session_message/session_part` + V1 fallback),
 `claude-code`, `codex` (включая «paginated» rollout), `deepseek-harness` (streaming zstd,
-выбор максимальной `session.vN`), `kimi`, `antigravity`. Хранилища ищутся в стандартных
+выбор максимальной `session.vN`), `kimi`, `antigravity`, `lm-studio` (LM Studio Bionic:
+проектные SQLite `apps/bionic/projects/*/.internal/ng-sessions.sqlite`, read-only; файловые
+операции из `global_checkpoint_log` с fallback на tool-call'ы). Хранилища ищутся в стандартных
 корнях; переопределения: `OPENCODE_DB`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `DSH_HOME`,
-`KIMI_SHARE_DIR`.
+`KIMI_SHARE_DIR`, `LMSTUDIO_HOME` (для LM Studio также учитывается `~/.lmstudio-home-pointer`).
 
 Внешний адаптер — исполняемый файл `asweep-adapter-<id>` (`.exe/.cmd/.bat` на Windows,
 `+x` на POSIX) в каталоге `<configDir>/adapters`:

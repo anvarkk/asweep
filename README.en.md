@@ -124,8 +124,11 @@ Colors are disabled via `NO_COLOR` or `--no-color`; `ui.ascii=true`/`--ascii` us
 
 Built-in: `opencode` (SQLite V2 `session_v2/session_message/session_part` + V1 fallback),
 `claude-code`, `codex` (including "paginated" rollouts), `deepseek-harness` (streaming zstd,
-highest `session.vN`), `kimi`, `antigravity`. Standard storage roots are searched; overrides:
-`OPENCODE_DB`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `DSH_HOME`, `KIMI_SHARE_DIR`.
+highest `session.vN`), `kimi`, `antigravity`, `lm-studio` (LM Studio Bionic: per-project SQLite
+`apps/bionic/projects/*/.internal/ng-sessions.sqlite`, read-only; file operations from
+`global_checkpoint_log` with tool-call fallback). Standard storage roots are searched; overrides:
+`OPENCODE_DB`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `DSH_HOME`, `KIMI_SHARE_DIR`, `LMSTUDIO_HOME`
+(LM Studio also honours `~/.lmstudio-home-pointer`).
 
 An external adapter is an executable `asweep-adapter-<id>` (`.exe/.cmd/.bat` on Windows,
 executable on POSIX) placed in `<configDir>/adapters`:

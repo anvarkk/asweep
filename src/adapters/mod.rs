@@ -3,6 +3,7 @@ pub mod claude_code;
 pub mod codex;
 pub mod deepseek_harness;
 pub mod kimi;
+pub mod lm_studio;
 pub mod opencode;
 pub mod registry;
 pub mod sidecar;

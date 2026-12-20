@@ -15,6 +15,7 @@ pub fn builtin_adapters() -> Vec<Box<dyn HarnessAdapter>> {
         Box::new(super::deepseek_harness::DeepSeekHarnessAdapter),
         Box::new(super::kimi::KimiAdapter),
         Box::new(super::antigravity::AntigravityAdapter),
+        Box::new(super::lm_studio::LmStudioAdapter),
     ]
 }
 
@@ -178,6 +179,7 @@ pub fn guess_harness_from_exe(exe_name: &str) -> Option<&'static str> {
         "dsh" | "deepseek-harness" => Some("deepseek-harness"),
         "kimi" => Some("kimi"),
         "agy" | "antigravity" => Some("antigravity"),
+        "bionic" | "lm-studio" | "lmstudio" | "lm studio" => Some("lm-studio"),
         _ => None,
     }
 }
@@ -189,7 +191,10 @@ mod tests {
     #[test]
     fn builtin_ids_are_stable() {
         let ids: Vec<&str> = builtin_adapters().iter().map(|a| a.id()).collect();
-        assert_eq!(ids, vec!["opencode", "claude-code", "codex", "deepseek-harness", "kimi", "antigravity"]);
+        assert_eq!(
+            ids,
+            vec!["opencode", "claude-code", "codex", "deepseek-harness", "kimi", "antigravity", "lm-studio"]
+        );
     }
 
     #[test]
@@ -198,6 +203,8 @@ mod tests {
         assert_eq!(guess_harness_from_exe("C:\\tools\\claude.exe"), Some("claude-code"));
         assert_eq!(guess_harness_from_exe("codex.cmd"), None); // .cmd shim: not auto-mapped
         assert_eq!(guess_harness_from_exe("agy"), Some("antigravity"));
+        assert_eq!(guess_harness_from_exe("bionic"), Some("lm-studio"));
+        assert_eq!(guess_harness_from_exe("LM Studio.exe"), Some("lm-studio"));
         assert_eq!(guess_harness_from_exe("python"), None);
     }
 
