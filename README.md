@@ -21,66 +21,52 @@ OpenCode, Claude Code, Codex, DeepSeek Harness, Kimi, Antigravity и LM Studio B
 > asweep действительно перемещает и (по отдельной команде) удаляет файлы. Поэтому он всегда
 > сначала показывает предпросмотр, а кандидаты «на усмотрение» не отмечает без вас.
 
+> Картинка: [assets/icon.svg](assets/icon.svg) — три горизонтальных штриха фирменной
+> «метлы» (верхний и нижний серые, средний янтарный) на графитовой плитке.
+
 ## Как установить и запустить
 
-Сначала — вариант с графическим окном (он понятнее для большинства), ниже — готовый архив
-с TUI для терминала.
+Сначала — графическое окно (оно понятнее для большинства), ниже — TUI для терминала.
+Для обеих версий нужен только готовый архив из
+[GitHub Releases](https://github.com/anvarkk/asweep/releases): Rust и Node не нужны.
 
 ### 1. Графическое окно `asweep-desktop`
 
-Нативное окно для мыши и клавиатуры. В готовые архивы релизов оно пока не входит, поэтому
-его нужно один раз собрать из исходников: это одна команда, но понадобится Rust ≥ 1.85.
-
-1. Установите Rust, если его ещё нет: [rustup.rs](https://rustup.rs) (на Windows —
-   установщик `rustup-init.exe`, дальше можно соглашаться со значениями по умолчанию).
-2. Скачайте исходники: `git clone https://github.com/anvarkk/asweep.git` или нажмите
-   **Code → Download ZIP** на странице репозитория и распакуйте архив.
-3. Откройте терминал в папке с исходниками (после `git clone` — `cd asweep`) и выполните:
-
-   ```sh
-   cargo build --release --features desktop --bin asweep-desktop
-   ```
-
-4. Запустите окно:
-
-   ```powershell
-   .\target\release\asweep-desktop.exe      # Windows (без консольного окна)
-   ```
-
-   ```sh
-   ./target/release/asweep-desktop          # Linux / macOS
-   ```
-
-На Windows при сборке рекомендуется toolchain MSVC (`stable-x86_64-pc-windows-msvc`). Для
-GNU-тулчейна нужен `dlltool.exe` в `PATH` (см. «Сборка из исходников»).
-
-Как пользоваться окном — в разделе
-[«Как пользоваться графическим окном»](#как-пользоваться-графическим-окном).
-
-### 2. TUI и CLI из готового архива
-
-Если не хочется ничего собирать, скачайте готовый бинарник из
-[GitHub Releases](https://github.com/anvarkk/asweep/releases) — Rust и Node не нужны:
-
 | Платформа | Файл |
 |---|---|
-| Windows x64 | `asweep-<версия>-x86_64-pc-windows-msvc.zip` (`asweep.exe`, `agentsweep.exe`) |
+| Windows x64 | `asweep-<версия>-x86_64-pc-windows-msvc.zip` |
 | Linux x64 | `asweep-<версия>-x86_64-unknown-linux-gnu.tar.gz` |
 | macOS Apple Silicon | `asweep-<версия>-aarch64-apple-darwin.tar.gz` |
 | macOS Intel | `asweep-<версия>-x86_64-apple-darwin.tar.gz` |
 
-`agentsweep` — то же самое, что `asweep`, просто второе имя.
-
-**Windows:** распакуйте архив и дважды кликните по `asweep.exe` — откроется интерактивный
-экран в терминале. Из PowerShell: `.\asweep.exe`.
+**Windows:** распакуйте архив и дважды кликните по `asweep-desktop.exe` — откроется окно
+asweep (без чёрного консольного окна). Ярлык на рабочем столе можно сделать вручную:
+правый клик по `asweep-desktop.exe` → «Создать ярлык»; иконка уже встроена в файл.
 
 **Linux / macOS:**
 
 ```sh
 tar -xzf asweep-<версия>-<платформа>.tar.gz    # или распакуйте zip
-chmod +x asweep agentsweep
-./asweep
+chmod +x asweep agentsweep asweep-desktop
+./asweep-desktop
 ```
+
+Как пользоваться окном — в разделе
+[«Как пользоваться графическим окном»](#как-пользоваться-графическим-окном).
+
+### 2. TUI и CLI
+
+В тех же архивах лежат `asweep.exe` и `agentsweep.exe` (то же самое, второе имя).
+
+**Windows:** дважды кликните по `asweep.exe` — откроется интерактивный экран в терминале.
+Из PowerShell: `.\asweep.exe`.
+
+**Linux / macOS:** `./asweep` (после `chmod +x asweep agentsweep asweep-desktop`).
+
+Перед первым запуском полезно выполнить `asweep doctor` — он покажет, какие хранилища
+агентов найдены и всё ли в порядке.
+
+Как пользоваться TUI — в разделе [«Как пользоваться: пошагово (TUI)»](#как-пользоваться-пошагово-tui).
 
 Проверить скачанный архив (необязательно) можно по `SHA256SUMS.txt` из релиза:
 
@@ -93,11 +79,21 @@ shasum -a 256 -c SHA256SUMS.txt            # macOS
 Get-FileHash .\asweep-*.zip -Algorithm SHA256   # Windows PowerShell — сверить с SHA256SUMS.txt
 ```
 
-Перед первым запуском полезно выполнить `asweep doctor` — он покажет, какие хранилища
-агентов найдены и всё ли в порядке. Потом запускайте `asweep`.
+В архиве, кроме бинарников, лежат `README.md`, `README.en.md`, `LICENSE`, `CHANGELOG.md` и
+иконки `assets/icon.svg`, `assets/icon.png`.
 
-> В готовых архивах лежит терминальный TUI/CLI-бинарник. Графическое окно
-> `asweep-desktop` собирается из исходников — см. вариант 1 выше.
+### 3. Только из исходников (если нет готового архива)
+
+Нужен Rust ≥ 1.85 ([rustup.rs](https://rustup.rs)):
+
+```sh
+git clone https://github.com/anvarkk/asweep.git && cd asweep
+cargo build --release --features desktop --bin asweep-desktop
+./target/release/asweep-desktop          # Windows: .\target\release\asweep-desktop.exe
+```
+
+На Windows для сборки рекомендуется toolchain MSVC (`stable-x86_64-pc-windows-msvc`); на
+Linux нужен `libgtk-3-dev` (см. «Сборка из исходников»).
 
 ## Как пользоваться графическим окном
 
@@ -127,7 +123,9 @@ Get-FileHash .\asweep-*.zip -Algorithm SHA256   # Windows PowerShell — све�
 текст, а не управляют списком.
 
 Оформление — тихий графитовый «ночной верстак» с янтарным акцентом; в бинарник встроены
-шрифты IBM Plex Sans/Mono (лицензия SIL OFL 1.1, `src/desktop/fonts/OFL.txt`).
+шрифты IBM Plex Sans/Mono (лицензия SIL OFL 1.1, `src/desktop/fonts/OFL.txt`) и иконка окна
+из `assets/icon.svg`. Иконка нарисована как SVG и растрируется `scripts/render-icon.py`
+в `icon.png`, `icon.ico` и `icon-64.rgba`.
 
 ## Как пользоваться: пошагово (TUI)
 
@@ -333,9 +331,10 @@ cargo test --locked --features desktop                         # + тесты de
 cargo build --release --example asweep-adapter-fsnotes         # пример внешнего адаптера
 ```
 
-На Windows рекомендуется toolchain MSVC (`stable-x86_64-pc-windows-msvc`). На GNU-тулчейне
-(`stable-x86_64-pc-windows-gnu`) для `getrandom` нужен `dlltool.exe` в `PATH` (например, из
-`C:\mingw64\bin`).
+На Windows
+при сборке рекомендуется toolchain MSVC (`stable-x86_64-pc-windows-msvc`). Для GNU-тулчейна
+нужен `dlltool.exe` и `windres.exe` в `PATH` (например, из `C:\mingw64\bin`). На Linux для
+desktop-версии нужны GTK 3 dev-пакеты: `sudo apt-get install libgtk-3-dev` (Debian/Ubuntu).
 
 Тесты (`cargo test`) работают только во временных каталогах и не затрагивают реальные
 хранилища агентов. Они покрывают классификацию мусора, пути и deny-список, чтение

@@ -9,6 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **App icon** (`assets/icon.svg`): flat three-stroke sweep mark (upper/lower gray, middle
+  amber) on a graphite tile; pre-rendered to `assets/icon.ico` and `assets/icon-64.rgba`.
+  `build.rs` embeds the `.ico` into the Windows executables (MSVC `rc` or GNU `windres`), and
+  `asweep-desktop` also sets it as the window/taskbar icon at runtime.
+- **Release archives now include the desktop GUI**: the release workflow builds
+  `asweep-desktop` for Windows, Linux and macOS, adds it (plus `assets/icon.*`) to each
+  archive, and the README leads with download-and-run instructions for the GUI.
 - **Optional desktop GUI (`asweep-desktop`, feature `desktop`)**: native `eframe/egui` window
   over `asweep_lib` and the TUI state reducer — harness list, session search/multi-select with
   correct cursor mapping under filters, sub-sessions, workspace override, categories, worker

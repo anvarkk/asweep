@@ -23,64 +23,48 @@ separate `asweep purge` command, and it also shows what it is about to delete fi
 
 ## Install and run
 
-First comes the graphical window (easier for most people), then the prebuilt TUI archive for
-the terminal.
+First comes the graphical window (easier for most people), then the TUI for the terminal.
+Both come from a single prebuilt archive on
+[GitHub Releases](https://github.com/anvarkk/asweep/releases): Rust and Node are not needed.
 
 ### 1. Desktop window `asweep-desktop`
 
-A native window for mouse and keyboard. It is not part of the release archives yet, so it has
-to be built from source once: one command, but Rust ≥ 1.85 is required.
-
-1. Install Rust if you do not have it: [rustup.rs](https://rustup.rs) (on Windows, run
-   `rustup-init.exe` and accept the defaults).
-2. Get the sources: `git clone https://github.com/anvarkk/asweep.git`, or click
-   **Code → Download ZIP** on the repository page and unzip the archive.
-3. Open a terminal in the sources folder (after `git clone` — `cd asweep`) and run:
-
-   ```sh
-   cargo build --release --features desktop --bin asweep-desktop
-   ```
-
-4. Start the window:
-
-   ```powershell
-   .\target\release\asweep-desktop.exe      # Windows (no console window)
-   ```
-
-   ```sh
-   ./target/release/asweep-desktop          # Linux / macOS
-   ```
-
-On Windows the MSVC toolchain (`stable-x86_64-pc-windows-msvc`) is recommended. With the GNU
-toolchain `dlltool.exe` must be in `PATH` (see "Building from source").
-
-How to use the window — see
-[How to use the desktop window](#how-to-use-the-desktop-window) below.
-
-### 2. TUI and CLI from a prebuilt archive
-
-If you do not want to build anything, download a prebuilt binary from
-[GitHub Releases](https://github.com/anvarkk/asweep/releases) — Rust and Node are not needed:
-
 | Platform | File |
 |---|---|
-| Windows x64 | `asweep-<version>-x86_64-pc-windows-msvc.zip` (`asweep.exe`, `agentsweep.exe`) |
+| Windows x64 | `asweep-<version>-x86_64-pc-windows-msvc.zip` |
 | Linux x64 | `asweep-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | macOS Apple Silicon | `asweep-<version>-aarch64-apple-darwin.tar.gz` |
 | macOS Intel | `asweep-<version>-x86_64-apple-darwin.tar.gz` |
 
-`agentsweep` is the same program as `asweep`, just a second name.
-
-**Windows:** unzip the archive and double-click `asweep.exe` — the interactive terminal
-screen opens. From PowerShell: `.\asweep.exe`.
+**Windows:** unzip the archive and double-click `asweep-desktop.exe` — the asweep window opens
+(no black console window). To pin it, right-click `asweep-desktop.exe` → "Create shortcut";
+the icon is already embedded in the file.
 
 **Linux / macOS:**
 
 ```sh
 tar -xzf asweep-<version>-<platform>.tar.gz    # or unzip the archive
-chmod +x asweep agentsweep
-./asweep
+chmod +x asweep agentsweep asweep-desktop
+./asweep-desktop
 ```
+
+How to use the window — see
+[How to use the desktop window](#how-to-use-the-desktop-window) below.
+
+### 2. TUI and CLI
+
+The same archives also contain `asweep.exe` and `agentsweep.exe` (the same program, second
+name).
+
+**Windows:** double-click `asweep.exe` — the interactive terminal screen opens. From
+PowerShell: `.\asweep.exe`.
+
+**Linux / macOS:** `./asweep` (after `chmod +x asweep agentsweep asweep-desktop`).
+
+Before the first run, `asweep doctor` is a good idea: it shows which agent stores were found
+and whether everything is OK.
+
+How to use the TUI — see [Step by step (TUI)](#step-by-step-tui) below.
 
 Optionally verify the download against `SHA256SUMS.txt` from the release:
 
@@ -93,11 +77,29 @@ shasum -a 256 -c SHA256SUMS.txt            # macOS
 Get-FileHash .\asweep-*.zip -Algorithm SHA256   # Windows PowerShell — compare with SHA256SUMS.txt
 ```
 
-Before the first run, `asweep doctor` is a good idea: it shows which agent stores were found
-and whether everything is OK. Then just run `asweep`.
+Besides the binaries, the archive ships `README.md`, `README.en.md`, `LICENSE`,
+`CHANGELOG.md` and the icons `assets/icon.svg`, `assets/icon.png`.
 
-> The prebuilt archives ship the terminal TUI/CLI binary. The graphical window
-> `asweep-desktop` is built from source — see option 1 above.
+### 3. From source (if no archive is available)
+
+Requires Rust ≥ 1.85 ([rustup.rs](https://rustup.rs)):
+
+```sh
+git clone https://github.com/anvarkk/asweep.git && cd asweep
+cargo build --release --features desktop --bin asweep-desktop
+./target/release/asweep-desktop          # Windows: .\target\release\asweep-desktop.exe
+```
+
+On Windows the MSVC toolchain (`stable-x86_64-pc-windows-msvc`) is recommended; on Linux the
+desktop build needs `libgtk-3-dev` (see "Building from source").
+
+### App icon
+
+`assets/icon.svg` is the source of the icon: three horizontal sweep strokes (upper and lower
+gray, middle amber) on a graphite tile. `assets/icon.ico` and `assets/icon-64.rgba` are
+rendered from it by `scripts/render-icon.py` (Python + Pillow + Chrome/Chromium); the `.ico`
+is embedded into the Windows executables by `build.rs`, and the desktop window also sets it
+at runtime.
 
 ## How to use the desktop window
 
@@ -125,8 +127,9 @@ Keys: `↑/↓`, `Enter`, `Space`, `Esc`, `y`/`n` work like in the TUI; `Ctrl+F`
 a single click on a row moves the cursor, double-click acts as `Enter`. Confirmations accept
 only `y`/`n`. While a text field has focus, keys type text instead of navigating.
 
-The UI uses a quiet graphite "night workshop" theme with an amber accent and embedded IBM
-Plex Sans/Mono fonts (SIL OFL 1.1, `src/desktop/fonts/OFL.txt`).
+The UI uses a quiet graphite "night workshop" theme with an amber accent, embedded IBM
+Plex Sans/Mono fonts (SIL OFL 1.1, `src/desktop/fonts/OFL.txt`) and a window icon rendered
+from `assets/icon.svg`.
 
 ## Step by step (TUI)
 
@@ -325,8 +328,9 @@ cargo build --release --example asweep-adapter-fsnotes         # example externa
 ```
 
 On Windows the MSVC toolchain (`stable-x86_64-pc-windows-msvc`) is recommended. With the GNU
-toolchain (`stable-x86_64-pc-windows-gnu`) `dlltool.exe` (e.g. from `C:\mingw64\bin`) must be
-in `PATH` for `getrandom`.
+toolchain (`stable-x86_64-pc-windows-gnu`) `dlltool.exe` and `windres.exe` (e.g. from
+`C:\mingw64\bin`) must be in `PATH`. On Linux the desktop build needs the GTK 3 dev packages:
+`sudo apt-get install libgtk-3-dev` (Debian/Ubuntu).
 
 Tests (`cargo test`) run in temporary directories only and never touch real agent stores.
 They cover garbage classification, paths and the deny list, tolerant JSONL/zstd parsing,

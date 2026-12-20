@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="asweep">
+  <title>asweep</title>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1a1a1c" stroke="#3a3a40" stroke-width="4"/>
+  <g fill="none" stroke-linecap="round" stroke-width="20">
+    <line x1="92.8" y1="94.72" x2="191.36" y2="94.72" stroke="#a7a7ae"/>
+    <line x1="54.08" y1="128" x2="201.92" y2="128" stroke="#e3a75f"/>
+    <line x1="103.36" y1="161.28" x2="166.72" y2="161.28" stroke="#a7a7ae"/>
+  </g>
+  <g fill="#a7a7ae">
+    <circle cx="92.8" cy="94.72" r="10"/>
+    <circle cx="191.36" cy="94.72" r="10"/>
+    <circle cx="103.36" cy="161.28" r="10"/>
+    <circle cx="166.72" cy="161.28" r="10"/>
+  </g>
+  <g fill="#e3a75f">
+    <circle cx="54.08" cy="128" r="10"/>
+    <circle cx="201.92" cy="128" r="10"/>
+  </g>
+</svg>

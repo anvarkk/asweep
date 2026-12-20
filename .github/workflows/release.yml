@@ -40,8 +40,15 @@ jobs:
         with:
           key: release-${{ matrix.target }}
 
-      - name: Build
+      - name: Build (CLI + TUI)
         run: cargo build --release --locked --target ${{ matrix.target }} --bin asweep --bin agentsweep
+
+      - name: Install Linux GUI libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev
+
+      - name: Build (desktop GUI)
+        run: cargo build --release --locked --target ${{ matrix.target }} --features desktop --bin asweep-desktop
 
       - name: Package
         shell: bash
@@ -54,7 +61,12 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
           cp "target/${{ matrix.target }}/release/asweep$EXT" "dist/$NAME/"
           cp "target/${{ matrix.target }}/release/agentsweep$EXT" "dist/$NAME/"
+          cp "target/${{ matrix.target }}/release/asweep-desktop$EXT" "dist/$NAME/"
           cp README.md README.en.md LICENSE CHANGELOG.md "dist/$NAME/"
+          mkdir -p "dist/$NAME/assets"
+          cp assets/icon.png assets/icon.svg "dist/$NAME/assets/"
+          cp assets/icon.png "dist/$NAME/asweep.png"
+          cp assets/icon.png "dist/$NAME/asweep-desktop.png"
           cd dist
           if [ "${{ matrix.archive }}" = "zip" ]; then
             7z a -tzip "${NAME}.zip" "$NAME"
