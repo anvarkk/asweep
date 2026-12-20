@@ -2,6 +2,9 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
+[![Release](https://img.shields.io/github/v/release/anvarkk/asweep)](https://github.com/anvarkk/asweep/releases/latest)
+[![CI](https://github.com/anvarkk/asweep/actions/workflows/ci.yml/badge.svg)](https://github.com/anvarkk/asweep/actions/workflows/ci.yml)
+[![Stars](https://img.shields.io/github/stars/anvarkk/asweep)](https://github.com/anvarkk/asweep/stargazers)
 
 **English** · [README.en.md](README.en.md)
 
@@ -25,6 +28,33 @@ OpenCode, Claude Code, Codex, DeepSeek Harness, Kimi, Antigravity и LM Studio B
 > «метлы» (верхний и нижний серые, средний янтарный) на графитовой плитке.
 
 ## Как установить и запустить
+
+Быстрее всего — установщиком одной строкой: он скачивает архив из
+[GitHub Releases](https://github.com/anvarkk/asweep/releases), сверяет SHA-256 с
+`SHA256SUMS.txt` и кладёт `asweep`, `agentsweep` и `asweep-desktop` в
+`%LOCALAPPDATA%\asweep\bin` (Windows) или `~/.local/bin` (Linux/macOS), добавляя папку в `PATH`.
+Права администратора не нужны, хранилища агентов установщик не трогает.
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://github.com/anvarkk/asweep/releases/latest/download/install.ps1 -OutFile install.ps1
+notepad install.ps1        # необязательно: посмотреть, что запускаете
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+**Linux / macOS:**
+
+```sh
+curl -fsSL https://github.com/anvarkk/asweep/releases/latest/download/install.sh -o install.sh
+less install.sh            # необязательно: посмотреть, что запускаете
+bash install.sh
+```
+
+Переменные установщика: `ASWEEP_VERSION` (например, `0.3.0`, по умолчанию последний релиз),
+`ASWEEP_INSTALL_DIR` (куда ставить). У `install.ps1` есть флаг `-NoPath` — не трогать `PATH`.
+
+Если скрипты не нужны, архивы можно скачать и распаковать вручную (ниже).
 
 Сначала — графическое окно (оно понятнее для большинства), ниже — TUI для терминала.
 Для обеих версий нужен только готовый архив из
@@ -79,8 +109,9 @@ shasum -a 256 -c SHA256SUMS.txt            # macOS
 Get-FileHash .\asweep-*.zip -Algorithm SHA256   # Windows PowerShell — сверить с SHA256SUMS.txt
 ```
 
-В архиве, кроме бинарников, лежат `README.md`, `README.en.md`, `LICENSE`, `CHANGELOG.md` и
-иконки `assets/icon.svg`, `assets/icon.png`.
+В архиве, кроме бинарников, лежат `README.md`, `README.en.md`, `LICENSE`, `CHANGELOG.md`,
+иконки `assets/icon.svg`, `assets/icon.png`, а также `scripts/install.ps1`, `scripts/install.sh`
+и каталог `skills/` (скилл для агентов, см. «Плагин для агентов»).
 
 ### 3. Только из исходников (если нет готового архива)
 
@@ -95,9 +126,54 @@ cargo build --release --features desktop --bin asweep-desktop
 На Windows для сборки рекомендуется toolchain MSVC (`stable-x86_64-pc-windows-msvc`); на
 Linux нужен `libgtk-3-dev` (см. «Сборка из исходников»).
 
+## Плагин для агентов (Claude Code, Codex, OpenCode)
+
+В репозитории лежит готовый набор-плагин: инструкция для агента
+[`skills/asweep/SKILL.md`](skills/asweep/SKILL.md) со справочниками
+`references/commands.md` и `references/safety.md` и манифесты для маркетплейсов агентов
+(`.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/`). Скилл учит агента правильному
+порядку: сначала read-only `asweep scan --json`, затем объяснить `obvious`/`review`, и только
+после явного подтверждения — `--yes`; `purge` и `--include-review` агент без вас не запускает;
+после применения сообщает `txnId` и команду `asweep restore`.
+
+**Claude Code** (из сессии Claude Code):
+
+```text
+/plugin marketplace add anvarkk/asweep
+/plugin install asweep@anvarkk-asweep
+```
+
+**Codex** (экспериментальный маркетплейс плагинов):
+
+```text
+codex plugin marketplace add anvarkk/asweep
+```
+
+**OpenCode / Cursor / другие агенты:** скопируйте `skills/asweep` в каталог скиллов агента
+(например, `~/.config/opencode/skills/asweep` или `.opencode/skills/asweep` в проекте).
+
+Проверка манифестов и скиллов (нужен только Python 3, стандартная библиотека):
+
+```sh
+python scripts/validate_plugins.py
+```
+
+Сам `asweep` при этом всё равно должен быть установлен (раздел выше): плагин — это инструкция
+для агента, а не бинарник.
+
 ## Как пользоваться графическим окном
 
 Окно `asweep-desktop`, собранное по инструкции выше:
+
+(скриншоты — на синтетическом демо-наборе данных)
+
+![Предпросмотр: очевидный мусор отмечен, файлы «на усмотрение» — нет](assets/screenshots/desktop-preview.png)
+
+| Харнесс | Сессии |
+|---|---|
+| ![Экран выбора харнесса](assets/screenshots/desktop-harness.png) | ![Список сессий OpenCode](assets/screenshots/desktop-sessions.png) |
+
+![Подробности кандидата: путь, размер и причины](assets/screenshots/desktop-detail.png)
 
 - **Слева** — шаги «Харнесс → Сессии → Категории → Предпросмотр → Итог», внизу —
   «История очисток», «Doctor» и «Выход».

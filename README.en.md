@@ -2,6 +2,9 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
+[![Release](https://img.shields.io/github/v/release/anvarkk/asweep)](https://github.com/anvarkk/asweep/releases/latest)
+[![CI](https://github.com/anvarkk/asweep/actions/workflows/ci.yml/badge.svg)](https://github.com/anvarkk/asweep/actions/workflows/ci.yml)
+[![Stars](https://img.shields.io/github/stars/anvarkk/asweep)](https://github.com/anvarkk/asweep/stargazers)
 
 [README.md](README.md) · **English**
 
@@ -22,6 +25,33 @@ separate `asweep purge` command, and it also shows what it is about to delete fi
 > a preview first, and never pre-selects "review" candidates without you.
 
 ## Install and run
+
+The quickest way is the one-line installer: it downloads the archive from
+[GitHub Releases](https://github.com/anvarkk/asweep/releases), verifies its SHA-256 against
+`SHA256SUMS.txt` and puts `asweep`, `agentsweep` and `asweep-desktop` into
+`%LOCALAPPDATA%\asweep\bin` (Windows) or `~/.local/bin` (Linux/macOS), adding the folder to
+`PATH`. No administrator rights are needed and agent stores are not touched.
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://github.com/anvarkk/asweep/releases/latest/download/install.ps1 -OutFile install.ps1
+notepad install.ps1        # optional: read what you are about to run
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+**Linux / macOS:**
+
+```sh
+curl -fsSL https://github.com/anvarkk/asweep/releases/latest/download/install.sh -o install.sh
+less install.sh            # optional: read what you are about to run
+bash install.sh
+```
+
+Installer variables: `ASWEEP_VERSION` (e.g. `0.3.0`, defaults to the latest release),
+`ASWEEP_INSTALL_DIR` (target directory). `install.ps1` also takes `-NoPath` to leave `PATH` alone.
+
+If you would rather not run a script, download and unpack an archive manually (below).
 
 First comes the graphical window (easier for most people), then the TUI for the terminal.
 Both come from a single prebuilt archive on
@@ -78,7 +108,8 @@ Get-FileHash .\asweep-*.zip -Algorithm SHA256   # Windows PowerShell — compare
 ```
 
 Besides the binaries, the archive ships `README.md`, `README.en.md`, `LICENSE`,
-`CHANGELOG.md` and the icons `assets/icon.svg`, `assets/icon.png`.
+`CHANGELOG.md`, the icons `assets/icon.svg`, `assets/icon.png`, plus `scripts/install.ps1`,
+`scripts/install.sh` and the `skills/` folder (agent skill, see "Agent plugin").
 
 ### 3. From source (if no archive is available)
 
@@ -101,9 +132,53 @@ rendered from it by `scripts/render-icon.py` (Python + Pillow + Chrome/Chromium)
 is embedded into the Windows executables by `build.rs`, and the desktop window also sets it
 at runtime.
 
+## Agent plugin (Claude Code, Codex, OpenCode)
+
+The repository is also a ready-made agent plugin: an agent skill
+[`skills/asweep/SKILL.md`](skills/asweep/SKILL.md) with references `references/commands.md` and
+`references/safety.md`, plus marketplace manifests for agent harnesses (`.claude-plugin/`,
+`.codex-plugin/`, `.agents/plugins/`). The skill teaches the agent the safe order: a read-only
+`asweep scan --json` first, explain `obvious`/`review`, and only after explicit user
+confirmation `--yes`; never run `purge` or `--include-review` silently; report `txnId` and the
+`asweep restore` command after applying.
+
+**Claude Code** (from a Claude Code session):
+
+```text
+/plugin marketplace add anvarkk/asweep
+/plugin install asweep@anvarkk-asweep
+```
+
+**Codex** (experimental plugin marketplace):
+
+```text
+codex plugin marketplace add anvarkk/asweep
+```
+
+**OpenCode / Cursor / other agents:** copy `skills/asweep` into your agent's skills folder
+(for example `~/.config/opencode/skills/asweep` or `.opencode/skills/asweep` in a project).
+
+Validate manifests and skills (Python 3 standard library only):
+
+```sh
+python scripts/validate_plugins.py
+```
+
+The `asweep` binary still has to be installed separately (see above): the plugin is an
+instruction for the agent, not the tool itself.
+
 ## How to use the desktop window
 
-The `asweep-desktop` window, built as described above (the UI itself is in Russian):
+The `asweep-desktop` window, built as described above (the UI itself is in Russian): (screenshots come from a synthetic demo dataset)
+
+![Preview: obvious garbage is pre-selected, review files are not](assets/screenshots/desktop-preview.png)
+
+| Harness | Sessions |
+|---|---|
+| ![Harness picker](assets/screenshots/desktop-harness.png) | ![OpenCode session list](assets/screenshots/desktop-sessions.png) |
+
+![Candidate details: path, size and reasons](assets/screenshots/desktop-detail.png)
+
 
 - **Left sidebar** — steps "Harness → Sessions → Categories → Preview → Result", and at the
   bottom "Cleaning history", "Doctor" and "Exit".
