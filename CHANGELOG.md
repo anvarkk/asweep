@@ -5,7 +5,9 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-20
+
+Desktop GUI, app icon, release archives that include the GUI, plain-language README.
 
 ### Added
 
@@ -93,5 +95,6 @@ alias) that cleans up after AI coding agent harnesses.
 - TUI is covered by state-reducer unit tests; no automated render test (`TestBackend`) yet.
 - Linux/macOS builds are verified in CI; primary development and benchmarks are on Windows x64.
 
-[Unreleased]: https://github.com/anvarkk/asweep/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/anvarkk/asweep/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/anvarkk/asweep/releases/tag/v0.3.0
 [0.2.0]: https://github.com/anvarkk/asweep/releases/tag/v0.2.0
