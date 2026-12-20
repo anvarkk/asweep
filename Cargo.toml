@@ -35,7 +35,7 @@ desktop = ["dep:eframe"]
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.29"
-crossterm = "0.28"
+crossterm = "0.29"
 rusqlite = { version = "0.32", features = ["bundled"] }
 ruzstd = "0.7"
 serde = { version = "1", features = ["derive"] }
