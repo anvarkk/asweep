@@ -21,9 +21,46 @@ separate `asweep purge` command, and it also shows what it is about to delete fi
 > asweep really moves and (on a separate command) deletes files. That is why it always shows
 > a preview first, and never pre-selects "review" candidates without you.
 
-## Download and run
+## Install and run
 
-Prebuilt binaries are published on [GitHub Releases](https://github.com/anvarkk/asweep/releases):
+First comes the graphical window (easier for most people), then the prebuilt TUI archive for
+the terminal.
+
+### 1. Desktop window `asweep-desktop`
+
+A native window for mouse and keyboard. It is not part of the release archives yet, so it has
+to be built from source once: one command, but Rust ≥ 1.85 is required.
+
+1. Install Rust if you do not have it: [rustup.rs](https://rustup.rs) (on Windows, run
+   `rustup-init.exe` and accept the defaults).
+2. Get the sources: `git clone https://github.com/anvarkk/asweep.git`, or click
+   **Code → Download ZIP** on the repository page and unzip the archive.
+3. Open a terminal in the sources folder (after `git clone` — `cd asweep`) and run:
+
+   ```sh
+   cargo build --release --features desktop --bin asweep-desktop
+   ```
+
+4. Start the window:
+
+   ```powershell
+   .\target\release\asweep-desktop.exe      # Windows (no console window)
+   ```
+
+   ```sh
+   ./target/release/asweep-desktop          # Linux / macOS
+   ```
+
+On Windows the MSVC toolchain (`stable-x86_64-pc-windows-msvc`) is recommended. With the GNU
+toolchain `dlltool.exe` must be in `PATH` (see "Building from source").
+
+How to use the window — see
+[How to use the desktop window](#how-to-use-the-desktop-window) below.
+
+### 2. TUI and CLI from a prebuilt archive
+
+If you do not want to build anything, download a prebuilt binary from
+[GitHub Releases](https://github.com/anvarkk/asweep/releases) — Rust and Node are not needed:
 
 | Platform | File |
 |---|---|
@@ -32,8 +69,7 @@ Prebuilt binaries are published on [GitHub Releases](https://github.com/anvarkk/
 | macOS Apple Silicon | `asweep-<version>-aarch64-apple-darwin.tar.gz` |
 | macOS Intel | `asweep-<version>-x86_64-apple-darwin.tar.gz` |
 
-Rust and Node are not needed for prebuilt binaries. `agentsweep` is the same program as
-`asweep`, just a second name.
+`agentsweep` is the same program as `asweep`, just a second name.
 
 **Windows:** unzip the archive and double-click `asweep.exe` — the interactive terminal
 screen opens. From PowerShell: `.\asweep.exe`.
@@ -60,8 +96,37 @@ Get-FileHash .\asweep-*.zip -Algorithm SHA256   # Windows PowerShell — compare
 Before the first run, `asweep doctor` is a good idea: it shows which agent stores were found
 and whether everything is OK. Then just run `asweep`.
 
-> The prebuilt archives currently ship the terminal TUI/CLI binary. The optional graphical
-> window `asweep-desktop` is built from source — see "Desktop window" below.
+> The prebuilt archives ship the terminal TUI/CLI binary. The graphical window
+> `asweep-desktop` is built from source — see option 1 above.
+
+## How to use the desktop window
+
+The `asweep-desktop` window, built as described above (the UI itself is in Russian):
+
+- **Left sidebar** — steps "Harness → Sessions → Categories → Preview → Result", and at the
+  bottom "Cleaning history", "Doctor" and "Exit".
+- **Harness:** click a row or press `Enter`.
+- **Sessions:** `Ctrl+F` jumps to search. The checkbox or `Space` marks a session; the
+  "Выбрать все" / "Снять выбор" button selects all visible sessions. The "Сабсессии"
+  checkbox shows sub-sessions, "Обновить" reloads the list. At the bottom you can set a
+  workspace (optional) and click "Продолжить".
+- **Categories:** click a row or press `Space` to toggle a category; "Сканировать" starts.
+- **Preview:** the checkbox or `Space` toggles a candidate; "Подробнее" (or `D`) shows path,
+  size and reasons. Top right has a "Выбрать все" / "Снять выбор" button for all candidates at
+  once. "Применить выбранное (N)" asks for confirmation: "Применить" (or `y`) applies,
+  "Отмена" (or `n`) backs out.
+- **Result:** cards with file count, folder count, total size and processes; the restore
+  command can be copied with one button.
+- **Cleaning history:** `Enter`/double-click — details, "Восстановить" restores a transaction,
+  "Удалить безвозвратно" purges it after confirmation.
+- **Doctor:** environment check with a "Обновить" button.
+
+Keys: `↑/↓`, `Enter`, `Space`, `Esc`, `y`/`n` work like in the TUI; `Ctrl+F` focuses search;
+a single click on a row moves the cursor, double-click acts as `Enter`. Confirmations accept
+only `y`/`n`. While a text field has focus, keys type text instead of navigating.
+
+The UI uses a quiet graphite "night workshop" theme with an amber accent and embedded IBM
+Plex Sans/Mono fonts (SIL OFL 1.1, `src/desktop/fonts/OFL.txt`).
 
 ## Step by step (TUI)
 
@@ -111,46 +176,6 @@ preview before pressing `y`.
 
 Colors are disabled with `NO_COLOR` or `--no-color`; `--ascii` (or `ui.ascii=true` in the
 config) keeps ASCII glyphs only. `Ctrl+C` exits the TUI cleanly.
-
-## Desktop window (`asweep-desktop`, optional)
-
-A native window for mouse and keyboard built on `eframe/egui`. It is not part of the prebuilt
-archives yet and is built from source (Rust ≥ 1.85 required):
-
-```sh
-cargo build --release --features desktop --bin asweep-desktop
-./target/release/asweep-desktop          # Windows: .\target\release\asweep-desktop.exe
-```
-
-On Windows the release build opens without a console window. A regular `asweep` build does
-not compile this binary.
-
-How to use the window:
-
-- **Left sidebar** — steps "Harness → Sessions → Categories → Preview → Result", and at the
-  bottom "Cleaning history", "Doctor" and "Exit".
-- **Harness:** click a row or press `Enter`.
-- **Sessions:** `Ctrl+F` jumps to search. The checkbox or `Space` marks a session; the
-  "Выбрать все" / "Снять выбор" button selects all visible sessions. The "Сабсессии"
-  checkbox shows sub-sessions, "Обновить" reloads the list. At the bottom you can set a
-  workspace (optional) and click "Продолжить".
-- **Categories:** click a row or press `Space` to toggle a category; "Сканировать" starts.
-- **Preview:** the checkbox or `Space` toggles a candidate; "Подробнее" (or `D`) shows path,
-  size and reasons. Top right has a "Выбрать все" / "Снять выбор" button for all candidates at
-  once. "Применить выбранное (N)" asks for confirmation: "Применить" (or `y`) applies,
-  "Отмена" (or `n`) backs out.
-- **Result:** cards with file count, folder count, total size and processes; the restore
-  command can be copied with one button.
-- **Cleaning history:** `Enter`/double-click — details, "Восстановить" restores a transaction,
-  "Удалить безвозвратно" purges it after confirmation.
-- **Doctor:** environment check with a "Обновить" button.
-
-Keys: `↑/↓`, `Enter`, `Space`, `Esc`, `y`/`n` work like in the TUI; `Ctrl+F` focuses search;
-a single click on a row moves the cursor, double-click acts as `Enter`. Confirmations accept
-only `y`/`n`. While a text field has focus, keys type text instead of navigating.
-
-The UI uses a quiet graphite "night workshop" theme with an amber accent and embedded IBM
-Plex Sans/Mono fonts (SIL OFL 1.1, `src/desktop/fonts/OFL.txt`).
 
 ## Undo and where data lives
 
