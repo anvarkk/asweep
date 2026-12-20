@@ -42,7 +42,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 globset = "0.4"
 ignore = "0.4"
-sysinfo = "0.33"
+sysinfo = "0.40"
 thiserror = "2"
 fastrand = "2"
 eframe = { version = "0.31", optional = true }
