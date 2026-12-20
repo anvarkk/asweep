@@ -63,10 +63,12 @@ jobs:
           cp "target/${{ matrix.target }}/release/agentsweep$EXT" "dist/$NAME/"
           cp "target/${{ matrix.target }}/release/asweep-desktop$EXT" "dist/$NAME/"
           cp README.md README.en.md LICENSE CHANGELOG.md "dist/$NAME/"
+          cp scripts/install.ps1 scripts/install.sh "dist/$NAME/"
           mkdir -p "dist/$NAME/assets"
           cp assets/icon.png assets/icon.svg "dist/$NAME/assets/"
           cp assets/icon.png "dist/$NAME/asweep.png"
           cp assets/icon.png "dist/$NAME/asweep-desktop.png"
+          cp -r skills "dist/$NAME/"
           cd dist
           if [ "${{ matrix.archive }}" = "zip" ]; then
             7z a -tzip "${NAME}.zip" "$NAME"
@@ -97,11 +99,14 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Install scripts for release assets
+        run: cp scripts/install.ps1 scripts/install.sh dist/
+
       - name: Checksums
         run: |
           set -euo pipefail
           cd dist
-          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          sha256sum *.tar.gz *.zip install.ps1 install.sh > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create release

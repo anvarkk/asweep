@@ -7,3 +7,10 @@
 Thumbs.db
 *.pdb
 *.swp
+
+# Local secrets and keys (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
